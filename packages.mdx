@@ -1,0 +1,296 @@
+---
+title: "NuGet packages"
+description: "Every Helix Toolkit NuGet package explained — what it does, when to use it, and how the packages depend on each other."
+---
+
+Helix Toolkit is split into focused packages so you only ship what your application needs. All packages target .NET 6 or later and are published on [NuGet](https://www.nuget.org/packages?q=HelixToolkit).
+
+## Package summary
+
+| Package | Description | When to use |
+|---|---|---|
+| `HelixToolkit` | Core utilities shared across all packages | Rarely installed directly; pulled in as a transitive dependency |
+| `HelixToolkit.Maths` | Vector, matrix, quaternion, and bounding-volume types ported from SharpDX to `System.Numerics` | Any project that needs 3D math without a rendering engine |
+| `HelixToolkit.Geometry` | `MeshBuilder`, geometry types, and parametric mesh generation | Building or manipulating meshes without a UI |
+| `HelixToolkit.SharpDX` | Custom DirectX 11 scene graph engine built on SharpDX | Base engine for all DirectX-backed UI packages |
+| `HelixToolkit.Wpf.SharpDX` | XAML/MVVM scene graph for WPF backed by DirectX 11 | WPF apps that need high-performance 3D rendering |
+| `HelixToolkit.Wpf` | 3D controls and helpers built on WPF's `System.Windows.Media.Media3D` | WPF apps that want to stay within the WPF software renderer |
+| `HelixToolkit.WinUI.SharpDX` | XAML/MVVM scene graph for WinUI 3 backed by DirectX 11 | WinUI 3 (Windows App SDK) desktop and packaged apps |
+| `HelixToolkit.Avalonia.SharpDX` | XAML/MVVM scene graph for Avalonia backed by DirectX 11 | Cross-platform Avalonia apps on Windows |
+| `HelixToolkit.SharpDX.Assimp` | Model importer/exporter using SharpAssimp | Loading FBX, OBJ, GLTF, STL, PLY, and other formats |
+| `HelixToolkit.Wpf.TDxInput` | 3Dconnexion SpaceMouse input support for WPF | WPF apps that need 6-DOF navigator device support |
+
+## Dependency tree
+
+The packages form a layered stack. Higher layers depend on everything beneath them.
+
+```
+HelixToolkit
+  └── HelixToolkit.Maths
+        └── HelixToolkit.Geometry
+              ├── HelixToolkit.Wpf
+              │     └── HelixToolkit.Wpf.TDxInput
+              └── HelixToolkit.SharpDX  (DirectX 11 engine)
+                    ├── HelixToolkit.Wpf.SharpDX
+                    ├── HelixToolkit.WinUI.SharpDX
+                    ├── HelixToolkit.Avalonia.SharpDX
+                    └── HelixToolkit.SharpDX.Assimp
+```
+
+When you install a UI-level package such as `HelixToolkit.Wpf.SharpDX`, NuGet automatically installs all packages it depends on. You do not need to install `HelixToolkit.SharpDX`, `HelixToolkit.Geometry`, or `HelixToolkit.Maths` separately.
+
+## Package details
+
+### HelixToolkit
+
+The foundation layer. Contains core utility types, extension methods, and shared abstractions used by every other package in the toolkit.
+
+You rarely install this directly. It is a transitive dependency of every other Helix Toolkit package.
+
+### HelixToolkit.Maths
+
+A math library ported from SharpDX and adapted to work with `System.Numerics`. Provides:
+
+- `Vector2`, `Vector3`, `Vector4` (via `System.Numerics`)
+- `Matrix`, `Quaternion`
+- Bounding volumes: `BoundingBox`, `BoundingSphere`
+- Intersection and ray-casting helpers
+
+Install this package when you need 3D math types in a project that has no UI dependency.
+
+### HelixToolkit.Geometry
+
+Mesh generation and geometry utilities. The main entry point is `MeshBuilder`, which can construct:
+
+- Boxes, spheres, cylinders, cones, and tubes
+- Arrows, pipes, tori, and helices
+- Extruded shapes and swept surfaces
+- Text geometry (via `ExtrudeText`)
+
+```csharp
+using HelixToolkit.Geometry;
+using System.Numerics;
+
+var builder = new MeshBuilder();
+builder.AddBox(new Vector3(0, 0, 0), 1f, 1f, 1f, BoxFaces.All);
+builder.AddSphere(new Vector3(2f, 0, 0), 0.5f);
+MeshGeometry3D mesh = builder.ToMeshGeometry3D();
+```
+
+`MeshBuilder` produces a `MeshGeometry3D` that contains `Positions`, `TriangleIndices`, `Normals`, `TextureCoordinates`, `Tangents`, and `BiTangents`. All geometry uses a right-handed coordinate system.
+
+### HelixToolkit.SharpDX
+
+The DirectX 11 rendering engine. This package provides:
+
+- The scene graph (`SceneNode`, `MeshNode`, `GroupNode`, `LightNode`, …)
+- The render host (`IRenderHost`, `DefaultEffectsManager`)
+- Cameras (`PerspectiveCamera`, `OrthographicCamera`)
+- Materials (`PhongMaterial`, `PBRMaterial`, `DiffuseMaterial`, `NormalMaterial`)
+- Render techniques, shader management, and post-processing effects
+
+You install this package only when building a custom host or headless renderer. For XAML applications, use one of the platform-specific packages instead.
+
+<Note>
+  `DefaultEffectsManager` must be created on the UI thread and disposed when your window closes. It holds the DirectX device and all GPU resources.
+</Note>
+
+### HelixToolkit.Wpf.SharpDX
+
+XAML controls and MVVM bindings that wrap `HelixToolkit.SharpDX` for WPF. This is the most commonly used package for WPF applications.
+
+Key types:
+
+| Type | Purpose |
+|---|---|
+| `Viewport3DX` | The main WPF control. Hosts the DirectX swap chain inside a WPF window |
+| `MeshGeometryModel3D` | Renders a `MeshGeometry3D` with a material |
+| `LineGeometryModel3D` | Renders `LineGeometry3D` |
+| `PointGeometryModel3D` | Renders `PointGeometry3D` |
+| `BillboardTextModel3D` | Renders screen-facing text or images |
+| `DirectionalLight3D` | Directional light scene element |
+| `AmbientLight3D` | Ambient light scene element |
+| `GroupModel3D` | Groups multiple child scene elements |
+| `PerspectiveCamera` | Perspective projection camera |
+| `OrthographicCamera` | Orthographic projection camera |
+
+The XAML namespace for all `HelixToolkit.Wpf.SharpDX` controls is:
+
+```xml
+xmlns:hx="http://helix-toolkit.org/wpf/SharpDX"
+```
+
+<Tabs>
+  <Tab title="XAML">
+    ```xml
+    <hx:Viewport3DX
+        Camera="{Binding Camera}"
+        EffectsManager="{Binding EffectsManager}"
+        BackgroundColor="White"
+        ShowCoordinateSystem="True">
+
+        <hx:AmbientLight3D Color="#404040" />
+        <hx:DirectionalLight3D Direction="-1,-1,-1" Color="White" />
+
+        <hx:MeshGeometryModel3D
+            Geometry="{Binding BoxMesh}"
+            Material="{Binding BoxMaterial}" />
+
+    </hx:Viewport3DX>
+    ```
+  </Tab>
+  <Tab title="View model">
+    ```csharp
+    using HelixToolkit.Geometry;
+    using HelixToolkit.SharpDX;
+    using HelixToolkit.Wpf.SharpDX;
+    using System.Numerics;
+    using System.Windows.Media.Media3D;
+    using MeshGeometry3D = HelixToolkit.SharpDX.MeshGeometry3D;
+
+    public class MainViewModel
+    {
+        public IEffectsManager EffectsManager { get; }
+        public Camera Camera { get; }
+        public MeshGeometry3D BoxMesh { get; }
+        public PhongMaterial BoxMaterial { get; }
+
+        public MainViewModel()
+        {
+            EffectsManager = new DefaultEffectsManager();
+
+            Camera = new PerspectiveCamera
+            {
+                Position      = new Point3D(3, 3, 5),
+                LookDirection = new Vector3D(-3, -3, -5),
+                UpDirection   = new Vector3D(0, 1, 0),
+            };
+
+            var builder = new MeshBuilder();
+            builder.AddBox(new Vector3(0, 0, 0), 1f, 1f, 1f, BoxFaces.All);
+            BoxMesh = builder.ToMeshGeometry3D();
+
+            BoxMaterial = PhongMaterials.Blue;
+        }
+    }
+    ```
+  </Tab>
+</Tabs>
+
+### HelixToolkit.Wpf
+
+An alternative WPF package that renders using WPF's built-in `System.Windows.Media.Media3D` software pipeline instead of DirectX 11. It adds value on top of `Media3D` with:
+
+- `HelixViewport3D` — a `Viewport3D` wrapper with built-in camera control, view cube, and coordinate system display
+- A large set of ready-made 3D visual types (arrows, boxes, tubes, text, grids, …)
+- Input handling and camera controllers
+
+The XAML namespace is:
+
+```xml
+xmlns:hx="http://helix-toolkit.org/wpf"
+```
+
+<Warning>
+  `HelixToolkit.Wpf` uses the WPF software renderer and does not support DirectX features such as PBR materials, post-processing effects, or GPU instancing. Use `HelixToolkit.Wpf.SharpDX` for performance-critical scenes.
+</Warning>
+
+```xml
+<hx:HelixViewport3D>
+    <hx:DefaultLights />
+    <hx:BoxVisual3D Center="0,0,0" Width="1" Height="1" Length="1" />
+</hx:HelixViewport3D>
+```
+
+### HelixToolkit.WinUI.SharpDX
+
+The WinUI 3 (Windows App SDK) counterpart of `HelixToolkit.Wpf.SharpDX`. It exposes the same scene graph and the same `Viewport3DX` control class, compiled against `Microsoft.UI.Xaml` instead of `System.Windows`.
+
+Install this package for packaged Windows desktop apps built with WinUI 3.
+
+```xml
+xmlns:hx="using:HelixToolkit.WinUI.SharpDX"
+```
+
+### HelixToolkit.Avalonia.SharpDX
+
+Provides `Viewport3DX` and the full DirectX 11 scene graph for [Avalonia](https://avaloniaui.net/) applications. The control integrates with Avalonia's rendering pipeline on Windows.
+
+Install this package for cross-platform Avalonia apps that render on Windows with DirectX 11.
+
+### HelixToolkit.SharpDX.Assimp
+
+Model import and export powered by [SharpAssimp](https://github.com/JeremyAnsel/SharpAssimp). Supported formats include FBX, OBJ, GLTF/GLB, STL, PLY, Collada (DAE), 3DS, and many more.
+
+```csharp
+using HelixToolkit.SharpDX;
+using HelixToolkit.SharpDX.Assimp;
+
+var importer = new Importer();
+HelixToolkitScene scene = importer.Load("model.fbx");
+```
+
+The returned `HelixToolkitScene` contains a scene graph of `SceneNode` objects, animations, and materials that you can attach directly to a `Viewport3DX`.
+
+<Tip>
+  The Assimp package works with all platform packages (`Wpf.SharpDX`, `WinUI.SharpDX`, `Avalonia.SharpDX`) because it targets `HelixToolkit.SharpDX` at the base.
+</Tip>
+
+### HelixToolkit.Wpf.TDxInput
+
+Adds support for 3Dconnexion SpaceMouse and other 6-DOF navigator devices in WPF applications. It integrates with `HelixToolkit.Wpf`'s camera controller.
+
+Install this package only when you need SpaceMouse input. It depends on `HelixToolkit.Wpf`.
+
+## Choosing a package
+
+<Tabs>
+  <Tab title="WPF + DirectX 11">
+    Install `HelixToolkit.Wpf.SharpDX`. This is the recommended choice for WPF applications that need GPU-accelerated rendering, PBR materials, or large scene support.
+
+    ```bash
+    dotnet add package HelixToolkit.Wpf.SharpDX
+    ```
+  </Tab>
+  <Tab title="WPF (software renderer)">
+    Install `HelixToolkit.Wpf` when you need simple 3D visuals inside a WPF application and do not require DirectX features.
+
+    ```bash
+    dotnet add package HelixToolkit.Wpf
+    ```
+  </Tab>
+  <Tab title="WinUI 3">
+    Install `HelixToolkit.WinUI.SharpDX` for Windows App SDK / WinUI 3 desktop applications.
+
+    ```bash
+    dotnet add package HelixToolkit.WinUI.SharpDX
+    ```
+  </Tab>
+  <Tab title="Avalonia">
+    Install `HelixToolkit.Avalonia.SharpDX` for Avalonia applications running on Windows.
+
+    ```bash
+    dotnet add package HelixToolkit.Avalonia.SharpDX
+    ```
+  </Tab>
+  <Tab title="Model loading only">
+    Install `HelixToolkit.SharpDX.Assimp` alongside your platform package to add multi-format 3D model import and export.
+
+    ```bash
+    dotnet add package HelixToolkit.SharpDX.Assimp
+    ```
+  </Tab>
+</Tabs>
+
+## Version history
+
+The current major version is **v3** (latest stable: 3.1.2). v2 is in maintenance mode and only receives critical bug fixes. All new features and platform support are developed in v3.
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Build your first 3D scene with Viewport3DX
+  </Card>
+  <Card title="Scene graph" icon="cube" href="/concepts/scene-graph">
+    Learn how scene nodes, groups, and the render host work
+  </Card>
+</CardGroup>

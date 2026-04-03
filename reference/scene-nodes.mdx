@@ -1,0 +1,105 @@
+---
+title: "Scene Node Reference"
+description: Complete reference for all scene node types in HelixToolkit.SharpDX.
+---
+
+All scene nodes live in the `HelixToolkit.SharpDX.Model.Scene` namespace and inherit from `SceneNode` (defined in `Abstract/SceneNode.cs`). The hierarchy is:
+
+```
+SceneNode
+├── GroupNodeBase       (Abstract/GroupNodeBase.cs)
+│   └── GroupNode
+│       ├── SortingGroupNode
+│       └── TopMostGroupNode
+├── GeometryNode        (Abstract/GeometryNode.cs)
+│   └── MaterialGeometryNode (Abstract/MaterialGeometryNode.cs)
+│       ├── MeshNode
+│       ├── LineNode
+│       ├── PointNode
+│       ├── BillboardNode
+│       ├── InstancingMeshNode
+│       ├── BatchedMeshNode
+│       ├── BoneSkinMeshNode
+│       └── CrossSectionMeshNode
+└── ...
+```
+
+<Note>
+All `SceneNode` subclasses implement `IDisposable`. Call `Dispose()` when removing nodes from the scene, or dispose the root `EffectsManager` to release all GPU resources at once.
+</Note>
+
+---
+
+## Geometry nodes
+
+Nodes that render visible geometry. All geometry nodes expose a `Geometry` property (type `Geometry3D`) and a `Material` property (type `MaterialCore`).
+
+| Node type | Description | Key properties |
+|---|---|---|
+| `MeshNode` | Renders a triangle mesh with a material. The most common node type for solid 3D objects. | `Geometry`, `Material`, `FrontCCW`, `CullMode`, `InvertNormal`, `IsThrowingShadow` |
+| `LineNode` | Renders 3D line segments (uses `LineGeometry3D`). | `Geometry`, `Material` (LineMaterialCore), `Thickness`, `Smoothness` |
+| `PointNode` | Renders 3D point clouds (uses `PointGeometry3D`). | `Geometry`, `Material` (PointMaterialCore), `Size` |
+| `BillboardNode` | Renders screen-aligned quads — useful for sprites, labels, and icons. | `Geometry` (BillboardBase), `Material` (BillboardMaterialCore), `FixedSize` |
+| `InstancingMeshNode` | Renders many copies of a mesh in a single draw call using hardware instancing. Suitable for large numbers of identical objects. | `Geometry`, `Material`, `Instances` (IList\<Matrix\>) |
+| `BatchedMeshNode` | Renders multiple different meshes batched into a single draw call. Each batch element can have its own transform and material colour. | `Geometry` (BatchedMeshGeometry3D), `Material` |
+| `BoneSkinMeshNode` | Skinned mesh for skeletal animation. Supports bone weights and blend indices. | `Geometry` (BoneSkinnedMeshGeometry3D), `Material`, `Bones`, `BoneMatrices` |
+| `CrossSectionMeshNode` | Mesh node with real-time planar cross-section clipping. Renders a filled cap on the cut surface. | All `MeshNode` properties plus `CuttingPlanes`, `CuttingOperation`, `FillColor` |
+
+---
+
+## Group nodes
+
+Container nodes that hold child nodes. Transforms applied to a group propagate to all children.
+
+| Node type | Description | Key properties |
+|---|---|---|
+| `GroupNode` | Basic container. Children are rendered in scene-graph order. | `Children`, `ModelMatrix` |
+| `SortingGroupNode` | Container that sorts its transparent children back-to-front before rendering, improving order-independent transparency. | `Children`, `SortingMethod` |
+| `TopMostGroupNode` | Renders its children on top of everything else, ignoring depth. Useful for gizmos and overlays. | `Children` |
+| `ScreenSpacedNode` | Children are rendered in a fixed screen-space region (e.g., bottom-left corner). Used to host coordinate axes or a view cube. | `Children`, `RelativeScreenLocationX`, `RelativeScreenLocationY`, `SizeScale`, `IsPerspective` |
+
+---
+
+## Light nodes
+
+Light nodes are in `Model.Scene.Lights`. They do not render geometry themselves but influence how geometry nodes are lit.
+
+| Node type | Description | Key properties |
+|---|---|---|
+| `AmbientLightNode` | Provides a constant ambient term applied to all lit surfaces. | `Color` |
+| `DirectionalLightNode` | Infinite directional light (e.g., sunlight). Defined by direction only; has no position. | `Color`, `Direction` |
+| `PointLightNode` | Omnidirectional point light with attenuation. | `Color`, `Position`, `Attenuation`, `Range` |
+| `SpotLightNode` | Cone-shaped spotlight. | `Color`, `Position`, `Direction`, `Attenuation`, `Range`, `InnerAngle`, `OuterAngle` |
+| `ShadowMapNode` | Configures shadow map generation for directional and spot lights. Add as a sibling of the light node it shadows. | `Resolution`, `Bias`, `Intensity` |
+
+<Warning>
+A maximum of 8 dynamic lights (point/spot/directional combined) are supported per scene. Exceeding this limit silently drops lights beyond the cap.
+</Warning>
+
+---
+
+## Post-effect nodes
+
+Post-effect nodes live in `Model.Scene.PostEffects`. Attach them as children of the node(s) you want to affect.
+
+| Node type | Description | Key properties |
+|---|---|---|
+| `NodePostEffectBloom` | Screen-space bloom/glow effect applied to a subtree. | `BloomThreshold`, `BloomScale`, `NumberOfBlurPass` |
+| `NodePostEffectBorderHighlight` | Draws a coloured border (outline) around the node's silhouette. | `Color`, `ScaleX`, `ScaleY` |
+| `NodePostEffectMeshOutlineBlur` | Full-mesh outline using a blurred screen-space mask. | `Color`, `NumberOfBlurPass`, `BlurRadius` |
+| `NodePostEffectXRay` | Renders the node with an X-ray look: visible through occluders with a tinted colour. | `Color` |
+| `NodePostEffectXRayGrid` | X-ray effect with an animated grid pattern overlay. | `Color`, `DimmingFactor`, `GridDensity` |
+
+---
+
+## Utility nodes
+
+| Node type | Description | Key properties |
+|---|---|---|
+| `AxisPlaneGridNode` | Renders an infinite reference grid aligned to a coordinate plane (XY, XZ, or YZ). | `GridSpacing`, `GridColor`, `PlaneColor`, `UpDirection`, `AutoSpacing` |
+| `CoordinateSystemNode` | Displays a small XYZ axis indicator. Typically placed inside a `ScreenSpacedNode`. | `AxisModelString`, `LabelX/Y/Z` |
+| `ViewBoxNode` | Renders a navigation cube (view box). Typically placed inside a `ScreenSpacedNode`. | `ViewBoxTexture`, `UpDirection` |
+| `EnvironmentMapNode` | Loads and renders a cube-map used for image-based lighting and reflections. | `Texture` (TextureModel, cube-map) |
+| `ParticleStormNode` | GPU-accelerated particle system with configurable emission, velocity, and lifetime. | `ParticleCount`, `EmitterRadius`, `InitialVelocity`, `InitialEnergy`, `ParticleTexture` |
+| `VolumeTextureNode` | Renders a 3D volume texture using ray-marching. Suitable for CT/MRI-style volumetric data. | `VolumeTexture`, `TransferMap`, `SampleDistance`, `IterationCount` |
+| `DynamicReflectionNode` | Generates a real-time cube-map reflection at a given world-space position. | `Center`, `FaceSize`, `NearField`, `FarField` |

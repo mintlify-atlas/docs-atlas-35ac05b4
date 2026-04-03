@@ -1,0 +1,275 @@
+---
+title: "Lighting"
+description: "Ambient, directional, point, and spot lights in Helix Toolkit — scene node types, XAML elements, properties, and how they interact with materials."
+---
+
+Helix Toolkit's DirectX 11 engine supports four light types. Each has a corresponding scene node (`LightNode` subclass) and a XAML element (`Light3D` subclass). Lights are placed directly in the scene graph alongside geometry nodes, so they participate in the same transform hierarchy.
+
+<Note>
+  Lights only affect geometry rendered with `PhongMaterialCore` or `PBRMaterialCore`. Simple color or unlit materials (`DiffuseMaterialCore`, `ColorMaterialCore`) ignore lighting calculations entirely.
+</Note>
+
+## Light types
+
+<CardGroup cols={2}>
+  <Card title="AmbientLight" icon="circle">
+    Adds a flat, direction-less color to every visible surface. There is no position or direction. Use to prevent shadow areas from going completely black.
+  </Card>
+  <Card title="DirectionalLight" icon="sun">
+    Parallel rays from an infinite distance in a specified direction. Simulates sunlight. Has no position and does not attenuate with distance.
+  </Card>
+  <Card title="PointLight" icon="lightbulb">
+    Radiates in all directions from a world-space position. Attenuates with distance according to constant, linear, and quadratic coefficients.
+  </Card>
+  <Card title="SpotLight" icon="flashlight">
+    A cone-shaped beam from a world-space position in a specified direction. Extends `PointLight` with inner and outer cone angles and a falloff exponent.
+  </Card>
+</CardGroup>
+
+## AmbientLight
+
+`AmbientLightNode` has no positional or directional properties — only the inherited `Color` from `LightNode`.
+
+<ParamField path="Color" type="Color4 / UIColor" default="Gray">
+  RGBA color of the ambient contribution. Applied uniformly to all lit surfaces regardless of normal direction.
+</ParamField>
+
+<Tabs>
+  <Tab title="XAML">
+    ```xml
+    <hx:AmbientLight3D Color="#333333" />
+    ```
+  </Tab>
+  <Tab title="C#">
+    ```csharp
+    using HelixToolkit.SharpDX.Model.Scene;
+    using HelixToolkit.Maths;
+
+    var ambient = new AmbientLightNode
+    {
+        Color = new Color4(0.2f, 0.2f, 0.2f, 1f)
+    };
+    sceneRoot.AddChildNode(ambient);
+    ```
+  </Tab>
+</Tabs>
+
+## DirectionalLight
+
+`DirectionalLightNode` adds a `Direction` vector to `LightNode`. The light behaves as if it originates infinitely far away, so position has no effect.
+
+<ParamField path="Color" type="Color4 / UIColor" default="Gray">
+  Diffuse and specular contribution color.
+</ParamField>
+
+<ParamField path="Direction" type="Vector3 / Vector3D">
+  The direction the light rays travel (toward the scene). For example, `(-1, -1, -1)` lights the scene from the upper-right-front.
+</ParamField>
+
+<Tip>
+  A common pattern is to bind `DirectionalLight3D.Direction` to `Camera.LookDirection` so the scene is always lit from the viewer's perspective.
+</Tip>
+
+<Tabs>
+  <Tab title="XAML">
+    ```xml
+    <!-- Static directional light -->
+    <hx:DirectionalLight3D
+        Color="White"
+        Direction="-1,-1,-2" />
+
+    <!-- Camera-following directional light -->
+    <hx:DirectionalLight3D
+        Color="White"
+        Direction="{Binding Camera.LookDirection}" />
+    ```
+  </Tab>
+  <Tab title="C#">
+    ```csharp
+    using HelixToolkit.SharpDX.Model.Scene;
+    using HelixToolkit.Maths;
+
+    var dirLight = new DirectionalLightNode
+    {
+        Color     = Color4.White,
+        Direction = Vector3.Normalize(new Vector3(-1f, -1f, -2f))
+    };
+    sceneRoot.AddChildNode(dirLight);
+    ```
+  </Tab>
+</Tabs>
+
+## PointLight
+
+`PointLightNode` (and its XAML wrapper `PointLight3D`) emits light from a single position in all directions. The intensity falls off based on the `Attenuation` vector.
+
+<ParamField path="Color" type="Color4 / UIColor" default="Gray">
+  Light color applied to diffuse and specular.
+</ParamField>
+
+<ParamField path="Position" type="Vector3 / Point3D">
+  World-space origin of the light.
+</ParamField>
+
+<ParamField path="Attenuation" type="Vector3 / Vector3D" default="(1, 0, 0)">
+  `X` = constant attenuation, `Y` = linear attenuation, `Z` = quadratic attenuation. The effective intensity at distance `d` is `1 / (X + Y*d + Z*d²)`.
+</ParamField>
+
+<ParamField path="Range" type="float / double" default="100">
+  Maximum distance at which the light has any effect. Pixels beyond this radius receive no contribution from this light.
+</ParamField>
+
+<Tabs>
+  <Tab title="XAML">
+    ```xml
+    <hx:PointLight3D
+        Color="Yellow"
+        Position="0,3,0"
+        Attenuation="0,0.1,0"
+        Range="20" />
+    ```
+  </Tab>
+  <Tab title="C#">
+    ```csharp
+    using HelixToolkit.SharpDX.Model.Scene;
+    using HelixToolkit.Maths;
+
+    var pointLight = new PointLightNode
+    {
+        Color       = new Color4(1f, 1f, 0f, 1f),
+        Position    = new Vector3(0f, 3f, 0f),
+        Attenuation = new Vector3(0f, 0.1f, 0f),
+        Range       = 20f
+    };
+    sceneRoot.AddChildNode(pointLight);
+    ```
+  </Tab>
+</Tabs>
+
+## SpotLight
+
+`SpotLightNode` extends `PointLightNode` with a direction and cone geometry. The XAML wrapper is `SpotLight3D`.
+
+<ParamField path="Direction" type="Vector3 / Vector3D">
+  Direction the cone points toward.
+</ParamField>
+
+<ParamField path="InnerAngle" type="float / double" default="5">
+  Full inner cone angle in degrees (theta). Inside this cone the light is at full intensity.
+</ParamField>
+
+<ParamField path="OuterAngle" type="float / double" default="45">
+  Full outer cone angle in degrees (phi). Beyond this angle the light contributes nothing.
+</ParamField>
+
+<ParamField path="FallOff" type="float / double" default="1">
+  Decay exponent controlling how the light transitions between the inner and outer cone. Higher values create a sharper edge.
+</ParamField>
+
+<ParamField path="Position" type="Vector3 / Point3D">
+  World-space origin of the spot (inherited from `PointLightNode`).
+</ParamField>
+
+<ParamField path="Attenuation" type="Vector3 / Vector3D" default="(1, 0, 0)">
+  Distance attenuation coefficients (inherited from `PointLightNode`).
+</ParamField>
+
+<ParamField path="Range" type="float / double" default="100">
+  Maximum lit distance (inherited from `PointLightNode`).
+</ParamField>
+
+<Tabs>
+  <Tab title="XAML">
+    ```xml
+    <hx:SpotLight3D
+        Color="White"
+        Position="0,5,0"
+        Direction="0,-1,0"
+        InnerAngle="15"
+        OuterAngle="40"
+        Falloff="2"
+        Attenuation="0,0.05,0"
+        Range="30" />
+    ```
+  </Tab>
+  <Tab title="C#">
+    ```csharp
+    using HelixToolkit.SharpDX.Model.Scene;
+    using HelixToolkit.Maths;
+
+    var spot = new SpotLightNode
+    {
+        Color       = Color4.White,
+        Position    = new Vector3(0f, 5f, 0f),
+        Direction   = new Vector3(0f, -1f, 0f),
+        InnerAngle  = 15f,
+        OuterAngle  = 40f,
+        FallOff     = 2f,
+        Attenuation = new Vector3(0f, 0.05f, 0f),
+        Range       = 30f
+    };
+    sceneRoot.AddChildNode(spot);
+    ```
+  </Tab>
+</Tabs>
+
+## Adding multiple lights
+
+You can add any number of lights to the scene. Place them as children of the viewport root or inside any `GroupNode`. Lights added inside a `GroupNode` are affected by that group's `ModelMatrix`, so you can move a set of lights together by animating the group transform.
+
+```xml
+<hx:Viewport3DX Camera="{Binding Camera}" EffectsManager="{Binding EffectsManager}">
+
+    <!-- Ambient fill -->
+    <hx:AmbientLight3D Color="#202020" />
+
+    <!-- Key light from upper-right -->
+    <hx:DirectionalLight3D Color="White" Direction="-1,-1,-0.5" />
+
+    <!-- Rim light from below-left -->
+    <hx:DirectionalLight3D Color="#4466AA" Direction="1,0.5,1" />
+
+    <!-- Scene geometry -->
+    <hx:MeshGeometryModel3D
+        Geometry="{Binding Geometry}"
+        Material="{Binding Material}" />
+
+</hx:Viewport3DX>
+```
+
+## How lighting interacts with materials
+
+The lighting model used at render time depends on the material assigned to each `MeshNode`:
+
+| Material | Lighting |
+|---|---|
+| `PhongMaterialCore` | Classic Blinn-Phong: ambient + diffuse (Lambert) + specular (Blinn). Each light type contributes. |
+| `PBRMaterialCore` | Physically-based: metallic/roughness GGX model. Each light type contributes. Also uses irradiance and environment maps when available. |
+| `DiffuseMaterialCore` | Diffuse (Lambert) only. No specular. |
+| `ColorMaterialCore` | Unlit flat color. Ignores all lights. |
+| `NormalColorMaterialCore` | Visualizes surface normals as colors. Ignores all lights. |
+
+<Warning>
+  Helix Toolkit's DirectX 11 engine supports a maximum of 16 lights per scene. Exceeding this limit causes additional lights to be silently ignored during rendering.
+</Warning>
+
+## Shadow maps
+
+Helix Toolkit supports shadow casting via `ShadowMapNode`. Add a `ShadowMapNode` to the scene and enable `RenderShadowMap` on the desired `PhongMaterialCore` or `PBRMaterialCore` instances:
+
+```csharp
+// Add a shadow map node to the scene
+var shadowMap = new ShadowMapNode
+{
+    Width  = 2048,
+    Height = 2048
+};
+sceneRoot.AddChildNode(shadowMap);
+
+// Enable shadow receiving on a material
+var material = new PhongMaterialCore
+{
+    DiffuseColor    = Color.Gray,
+    RenderShadowMap = true
+};
+```

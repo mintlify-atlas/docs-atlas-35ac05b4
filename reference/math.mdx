@@ -1,0 +1,235 @@
+---
+title: "Math Library Reference"
+description: Vectors, matrices, quaternions, and bounding volumes from HelixToolkit.Maths.
+---
+
+The `HelixToolkit.Maths` namespace provides a math library carried over from the SharpDX project and updated to work with `System.Numerics`. Core struct types (`Vector2`, `Vector3`, `Vector4`, `Matrix`, `Quaternion`, etc.) are direct aliases of `System.Numerics` types. Additional static helpers are exposed through `*Helper` classes (e.g., `Vector3Helper`, `MatrixHelper`).
+
+<Note>
+`HelixToolkit.Maths` types are layout-compatible with `System.Numerics` types. You can pass them directly to any API that accepts `System.Numerics.Vector3` or `System.Numerics.Matrix4x4` without conversion.
+</Note>
+
+---
+
+## Vector types
+
+### Vector2
+
+`System.Numerics.Vector2` — a 2D float vector.
+
+| Member | Kind | Description |
+|---|---|---|
+| `Vector2.Zero` | Field | (0, 0) |
+| `Vector2.One` | Field | (1, 1) |
+| `Vector2.UnitX` | Field | (1, 0) |
+| `Vector2.UnitY` | Field | (0, 1) |
+| `Vector2.Dot(a, b)` | Static method | Dot product of two vectors. |
+| `Vector2.Distance(a, b)` | Static method | Euclidean distance between two points. |
+| `Vector2.Normalize(v)` | Static method | Returns a unit-length vector. |
+| `Vector2.Lerp(a, b, t)` | Static method | Linear interpolation between `a` and `b`. |
+| `Vector2.Clamp(v, min, max)` | Static method | Component-wise clamp. |
+| `+`, `-`, `*`, `/` | Operators | Component-wise arithmetic. |
+
+### Vector3
+
+`System.Numerics.Vector3` — a 3D float vector. Extended by `Vector3Helper`.
+
+| Member | Kind | Description |
+|---|---|---|
+| `Vector3Helper.Zero` | Field | (0, 0, 0) |
+| `Vector3Helper.UnitX` | Field | (1, 0, 0) |
+| `Vector3Helper.UnitY` | Field | (0, 1, 0) |
+| `Vector3Helper.UnitZ` | Field | (0, 0, 1) |
+| `Vector3Helper.One` | Field | (1, 1, 1) |
+| `Vector3.Dot(a, b)` | Static method | Dot product. |
+| `Vector3.Cross(a, b)` | Static method | Cross product. Returns a vector perpendicular to both inputs. |
+| `Vector3.Normalize(v)` | Static method | Returns a unit-length copy. |
+| `Vector3.Distance(a, b)` | Static method | Euclidean distance. |
+| `Vector3.Lerp(a, b, t)` | Static method | Linear interpolation. |
+| `Vector3.Transform(v, m)` | Static method | Transforms a point by a `Matrix4x4` (applies translation). |
+| `Vector3.TransformNormal(v, m)` | Static method | Transforms a direction by a `Matrix4x4` (ignores translation). |
+| `v.Length()` | Instance method | Euclidean length (magnitude). |
+| `v.LengthSquared()` | Instance method | Squared length; cheaper than `Length()`. |
+| `+`, `-`, `*`, `/` | Operators | Component-wise arithmetic. |
+
+```csharp
+var forward = Vector3.Normalize(target - origin);
+var right   = Vector3.Cross(forward, Vector3Helper.UnitY);
+var up      = Vector3.Cross(right, forward);
+```
+
+### Vector4
+
+`System.Numerics.Vector4` — a 4D float vector, also used for homogeneous coordinates and RGBA colours.
+
+| Member | Kind | Description |
+|---|---|---|
+| `Vector4.Zero` | Field | (0, 0, 0, 0) |
+| `Vector4.One` | Field | (1, 1, 1, 1) |
+| `Vector4.UnitX/Y/Z/W` | Fields | Unit vectors along each axis. |
+| `Vector4.Dot(a, b)` | Static method | Dot product. |
+| `Vector4.Lerp(a, b, t)` | Static method | Linear interpolation. |
+| `Vector4.Normalize(v)` | Static method | Unit-length copy. |
+| `Vector4.Transform(v, m)` | Static method | Full 4×4 matrix transform. |
+
+---
+
+## Matrix
+
+`System.Numerics.Matrix4x4` (aliased as `Matrix` in `HelixToolkit.Maths`). Extended by `MatrixHelper`.
+
+<Note>
+Helix Toolkit uses **row-major** matrices by default. Vectors are treated as row vectors and multiplied on the left: `v' = v × M`. This matches DirectX conventions and is the opposite of OpenGL.
+</Note>
+
+### Static fields
+
+| Field | Description |
+|---|---|
+| `MatrixHelper.Zero` | All elements zero. |
+| `MatrixHelper.Identity` | The 4×4 identity matrix. |
+
+### Key static methods (MatrixHelper)
+
+| Method | Description |
+|---|---|
+| `MatrixHelper.Translation(x, y, z)` | Creates a translation matrix. |
+| `MatrixHelper.Translation(v)` | Creates a translation matrix from a `Vector3`. |
+| `MatrixHelper.Scaling(x, y, z)` | Creates a uniform or non-uniform scale matrix. |
+| `MatrixHelper.RotationX(angle)` | Rotation about the X axis (radians). |
+| `MatrixHelper.RotationY(angle)` | Rotation about the Y axis (radians). |
+| `MatrixHelper.RotationZ(angle)` | Rotation about the Z axis (radians). |
+| `MatrixHelper.RotationAxis(axis, angle)` | Rotation by `angle` radians about an arbitrary `axis`. |
+| `MatrixHelper.RotationQuaternion(q)` | Converts a `Quaternion` to a rotation matrix. |
+| `MatrixHelper.LookAtRH(eye, target, up)` | Right-handed view (look-at) matrix. |
+| `MatrixHelper.PerspectiveFovRH(fov, aspect, near, far)` | Right-handed perspective projection. |
+| `MatrixHelper.OrthoRH(w, h, near, far)` | Right-handed orthographic projection. |
+| `MatrixHelper.Invert(m)` | Returns the inverse, or `null` if the matrix is singular. |
+| `MatrixHelper.Transpose(m)` | Returns the transpose. |
+| `MatrixHelper.Decompose(m, out scale, out rotation, out translation)` | Decomposes the matrix into SRT components. |
+
+```csharp
+var world = MatrixHelper.Scaling(2f, 2f, 2f)
+          * MatrixHelper.RotationY(MathF.PI / 4f)
+          * MatrixHelper.Translation(10f, 0f, 0f);
+
+meshNode.ModelMatrix = world;
+```
+
+### Instance members (Matrix4x4 / Matrix)
+
+| Member | Description |
+|---|---|
+| `M11`–`M44` | Individual element access (row, column). |
+| `m.Translation` | Gets or sets the translation component as a `Vector3`. |
+| `m.Up` | Up direction vector (M21, M22, M23). |
+| `m.Right` | Right direction vector (M11, M12, M13). |
+| `m.Forward` | Forward direction vector (M31, M32, M33). |
+| `Matrix4x4.Invert(m, out result)` | Tries to invert; returns `false` if singular. |
+
+---
+
+## Quaternion
+
+`System.Numerics.Quaternion` — represents a rotation in 3D space. Extended by `QuaternionHelper`.
+
+| Member | Kind | Description |
+|---|---|---|
+| `Quaternion.Identity` | Field | No rotation (0, 0, 0, 1). |
+| `Quaternion.CreateFromAxisAngle(axis, angle)` | Static method | Rotation by `angle` radians about `axis`. |
+| `Quaternion.CreateFromYawPitchRoll(yaw, pitch, roll)` | Static method | Euler angles in radians (Y-X-Z order). |
+| `Quaternion.CreateFromRotationMatrix(m)` | Static method | Extracts the rotation component from a matrix. |
+| `Quaternion.Multiply(a, b)` | Static method | Combines two rotations (applies `b` first, then `a`). |
+| `Quaternion.Slerp(a, b, t)` | Static method | Spherical linear interpolation between two rotations. |
+| `Quaternion.Normalize(q)` | Static method | Returns a unit quaternion. |
+| `Quaternion.Inverse(q)` | Static method | Returns the inverse (conjugate for unit quaternions). |
+| `q.Length()` | Instance method | Magnitude of the quaternion. |
+
+```csharp
+var spin = Quaternion.CreateFromAxisAngle(Vector3Helper.UnitY, MathF.PI / 6f);
+node.ModelMatrix = Matrix4x4.CreateFromQuaternion(spin)
+                 * MatrixHelper.Translation(0, 1, 0);
+```
+
+---
+
+## BoundingBox
+
+Axis-aligned bounding box (AABB) defined by `Minimum` and `Maximum` corner points.
+
+```csharp
+public struct BoundingBox : IEquatable<BoundingBox>
+{
+    public Vector3 Minimum;
+    public Vector3 Maximum;
+}
+```
+
+| Member | Kind | Description |
+|---|---|---|
+| `new BoundingBox(min, max)` | Constructor | Creates an AABB from corner points. |
+| `BoundingBox.FromPoints(points)` | Static method | Computes the tightest AABB around an array of `Vector3` points. |
+| `BoundingBox.Merge(a, b)` | Static method | Returns the smallest AABB containing both `a` and `b`. |
+| `box.Contains(point)` | Method | Returns `ContainmentType` for a `Vector3`. |
+| `box.Contains(other)` | Method | Returns `ContainmentType` for another `BoundingBox`. |
+| `box.Contains(sphere)` | Method | Returns `ContainmentType` for a `BoundingSphere`. |
+| `box.Intersects(other)` | Method | `true` if this box overlaps `other`. |
+| `box.Intersects(sphere)` | Method | `true` if this box overlaps a `BoundingSphere`. |
+| `box.Center` | Property | Centre point: `(Minimum + Maximum) / 2`. |
+| `box.Extent` | Property | Half-extents: `(Maximum - Minimum) / 2`. |
+| `box.Size` | Property | Full size: `Maximum - Minimum`. |
+
+---
+
+## BoundingSphere
+
+Sphere defined by a centre point and radius.
+
+| Member | Kind | Description |
+|---|---|---|
+| `new BoundingSphere(center, radius)` | Constructor | Creates a sphere. |
+| `BoundingSphere.FromBox(box)` | Static method | Smallest sphere enclosing an AABB. |
+| `BoundingSphere.FromPoints(points)` | Static method | Smallest sphere enclosing a point cloud. |
+| `BoundingSphere.Merge(a, b)` | Static method | Smallest sphere enclosing both spheres. |
+| `sphere.Contains(point)` | Method | `ContainmentType` for a `Vector3`. |
+| `sphere.Contains(box)` | Method | `ContainmentType` for a `BoundingBox`. |
+| `sphere.Intersects(other)` | Method | `true` if this sphere overlaps another. |
+| `sphere.Intersects(box)` | Method | `true` if this sphere overlaps a `BoundingBox`. |
+
+---
+
+## Ray
+
+A ray defined by an origin point and a normalised direction vector.
+
+```csharp
+var ray = new Ray(origin, Vector3.Normalize(direction));
+```
+
+| Member | Kind | Description |
+|---|---|---|
+| `new Ray(origin, direction)` | Constructor | Creates a ray. `direction` should be normalised. |
+| `ray.Intersects(ref BoundingBox box, out float dist)` | Method | Tests intersection with an AABB; outputs hit distance. |
+| `ray.Intersects(ref BoundingSphere sphere, out float dist)` | Method | Tests intersection with a bounding sphere. |
+| `ray.Intersects(ref Plane plane, out float dist)` | Method | Tests intersection with an infinite plane. |
+| `ray.Position(t)` | Method | Returns the point at parameter `t`: `origin + direction * t`. |
+
+---
+
+## MathUtil
+
+Static helper class with constants and scalar utilities.
+
+| Member | Description |
+|---|---|
+| `MathUtil.Pi` | π |
+| `MathUtil.TwoPi` | 2π |
+| `MathUtil.PiOverTwo` | π/2 |
+| `MathUtil.PiOverFour` | π/4 |
+| `MathUtil.DegreesToRadians(deg)` | Converts degrees to radians. |
+| `MathUtil.RadiansToDegrees(rad)` | Converts radians to degrees. |
+| `MathUtil.Clamp(value, min, max)` | Clamps a float to [min, max]. |
+| `MathUtil.Lerp(a, b, t)` | Linear interpolation between two floats. |
+| `MathUtil.NearEqual(a, b)` | Returns `true` if `\|a − b\| < 1e-6`. |
+| `MathUtil.IsPowerOfTwo(n)` | Returns `true` if `n` is a power of two. |
+| `MathUtil.NextPowerOfTwo(n)` | Returns the next power of two greater than or equal to `n`. |

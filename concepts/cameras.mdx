@@ -1,0 +1,248 @@
+---
+title: "Cameras"
+description: "PerspectiveCamera and OrthographicCamera properties, camera modes, rotation modes, and animated transitions in Helix Toolkit."
+---
+
+Helix Toolkit provides two projection camera types that work across all platforms (WPF, WinUI, Avalonia). The XAML-layer camera classes (`PerspectiveCamera`, `OrthographicCamera`) are thin wrappers around portable core objects (`PerspectiveCameraCore`, `OrthographicCameraCore`) that live in `HelixToolkit.SharpDX.Cameras`.
+
+## Camera types
+
+<CardGroup cols={2}>
+  <Card title="PerspectiveCamera" icon="eye">
+    Simulates how a real lens works. Objects farther away appear smaller. Use for most 3D visualizations, games, and architectural walkthroughs.
+  </Card>
+  <Card title="OrthographicCamera" icon="square">
+    Parallel projection — distance has no effect on apparent size. Use for engineering drawings, CAD, floor plans, and precise measurements.
+  </Card>
+</CardGroup>
+
+## Common properties (both cameras)
+
+Both cameras inherit from `ProjectionCameraCore`, which inherits from `CameraCore`.
+
+<ParamField path="Position" type="Vector3 / Point3D">
+  World-space location of the camera eye point.
+</ParamField>
+
+<ParamField path="LookDirection" type="Vector3 / Vector3D">
+  Vector from the camera eye toward the scene. The camera target is `Position + LookDirection`.
+</ParamField>
+
+<ParamField path="UpDirection" type="Vector3 / Vector3D">
+  The "up" axis of the camera. Typically `(0, 1, 0)` for Y-up scenes.
+</ParamField>
+
+<ParamField path="NearPlaneDistance" type="float / double" default="0.001">
+  Distance to the near clip plane. Geometry closer than this value is clipped. Keep this value as large as your scene allows to maximize depth-buffer precision.
+</ParamField>
+
+<ParamField path="FarPlaneDistance" type="float / double" default="100">
+  Distance to the far clip plane. Geometry beyond this value is clipped. For orthographic cameras the effective maximum is clamped to `1e15`.
+</ParamField>
+
+<ParamField path="CreateLeftHandSystem" type="bool" default="false">
+  When `true`, the camera generates left-handed view and projection matrices. Leave at `false` for the default right-handed coordinate system.
+</ParamField>
+
+## PerspectiveCamera
+
+`PerspectiveCamera` (XAML) wraps `PerspectiveCameraCore` (core).
+
+<ParamField path="FieldOfView" type="double" default="45">
+  Vertical field-of-view in degrees. Narrower values (e.g. 30°) create a telephoto effect; wider values (e.g. 90°) create a wide-angle effect.
+</ParamField>
+
+<Tabs>
+  <Tab title="XAML">
+    ```xml
+    <hx:Viewport3DX.Camera>
+        <hx:PerspectiveCamera
+            Position="5,3,8"
+            LookDirection="-5,-3,-8"
+            UpDirection="0,1,0"
+            FieldOfView="45"
+            NearPlaneDistance="0.1"
+            FarPlaneDistance="1000" />
+    </hx:Viewport3DX.Camera>
+    ```
+  </Tab>
+  <Tab title="C#">
+    ```csharp
+    using System.Windows.Media.Media3D; // WPF
+    using HelixToolkit.Wpf.SharpDX;
+
+    var camera = new PerspectiveCamera
+    {
+        Position          = new Point3D(5, 3, 8),
+        LookDirection     = new Vector3D(-5, -3, -8),
+        UpDirection       = new Vector3D(0, 1, 0),
+        FieldOfView       = 45,
+        NearPlaneDistance = 0.1,
+        FarPlaneDistance  = 1000
+    };
+
+    viewport.Camera = camera;
+    ```
+  </Tab>
+  <Tab title="Core (platform-independent)">
+    ```csharp
+    using HelixToolkit.SharpDX.Cameras;
+    using HelixToolkit.Maths;
+
+    var core = new PerspectiveCameraCore
+    {
+        Position          = new Vector3(5f, 3f, 8f),
+        LookDirection     = new Vector3(-5f, -3f, -8f),
+        UpDirection       = new Vector3(0f, 1f, 0f),
+        FieldOfView       = 45f,
+        NearPlaneDistance = 0.1f,
+        FarPlaneDistance  = 1000f
+    };
+    ```
+  </Tab>
+</Tabs>
+
+## OrthographicCamera
+
+`OrthographicCamera` (XAML) wraps `OrthographicCameraCore` (core).
+
+<ParamField path="Width" type="double / float" default="10">
+  The width of the orthographic view volume in world units. Height is derived automatically from the viewport's aspect ratio. Increase this value to zoom out; decrease it to zoom in.
+</ParamField>
+
+<Tip>
+  Use `OrthographicCamera.AnimateWidth(newWidth, animationTimeMs)` to smoothly transition the zoom level. The core equivalent is `OrthographicCameraCore.AnimateWidth`.
+</Tip>
+
+<Tabs>
+  <Tab title="XAML">
+    ```xml
+    <hx:Viewport3DX.Camera>
+        <hx:OrthographicCamera
+            Position="0,5,10"
+            LookDirection="0,-5,-10"
+            UpDirection="0,1,0"
+            Width="20"
+            NearPlaneDistance="0.001"
+            FarPlaneDistance="500" />
+    </hx:Viewport3DX.Camera>
+    ```
+  </Tab>
+  <Tab title="C#">
+    ```csharp
+    using System.Windows.Media.Media3D; // WPF
+    using HelixToolkit.Wpf.SharpDX;
+
+    var camera = new OrthographicCamera
+    {
+        Position          = new Point3D(0, 5, 10),
+        LookDirection     = new Vector3D(0, -5, -10),
+        UpDirection       = new Vector3D(0, 1, 0),
+        Width             = 20,
+        NearPlaneDistance = 0.001,
+        FarPlaneDistance  = 500
+    };
+
+    viewport.Camera = camera;
+
+    // Smooth zoom-out over 500 ms
+    camera.AnimateWidth(40, 500);
+    ```
+  </Tab>
+  <Tab title="Core (platform-independent)">
+    ```csharp
+    using HelixToolkit.SharpDX.Cameras;
+    using HelixToolkit.Maths;
+
+    var core = new OrthographicCameraCore
+    {
+        Position          = new Vector3(0f, 5f, 10f),
+        LookDirection     = new Vector3(0f, -5f, -10f),
+        UpDirection       = new Vector3(0f, 1f, 0f),
+        Width             = 20f,
+        NearPlaneDistance = 0.001f,
+        FarPlaneDistance  = 500f
+    };
+    ```
+  </Tab>
+</Tabs>
+
+## Camera animation
+
+Both camera types support smooth animated transitions via `AnimateTo`. The core object interpolates `Position`, `LookDirection`, and `UpDirection` linearly over the specified duration.
+
+```csharp
+using HelixToolkit.Maths;
+
+// Animate the core camera to a new position over 800 ms
+cameraCore.AnimateTo(
+    newPosition:    new Vector3(10f, 5f, 0f),
+    newDirection:   new Vector3(-10f, -5f, 0f),
+    newUpDirection: new Vector3(0f, 1f, 0f),
+    animationTime:  800f  // milliseconds
+);
+
+// Stop the animation early if needed
+cameraCore.StopAnimation();
+```
+
+<Note>
+  `AnimateTo` requires the render loop to call `CameraCore.OnTimeStep()` each frame. `Viewport3DX` does this automatically when the camera is bound to the viewport.
+</Note>
+
+## Viewport3DX camera binding
+
+Bind the camera in XAML using the `Camera` property on `Viewport3DX`. You can swap cameras at runtime by assigning a new instance:
+
+```xml
+<hx:Viewport3DX Camera="{Binding Camera}" EffectsManager="{Binding EffectsManager}" />
+```
+
+```csharp
+// Toggle between perspective and orthographic
+if (usePerspective)
+{
+    Camera = new PerspectiveCamera
+    {
+        Position      = new Point3D(5, 3, 8),
+        LookDirection = new Vector3D(-5, -3, -8),
+        UpDirection   = new Vector3D(0, 1, 0)
+    };
+}
+else
+{
+    Camera = new OrthographicCamera
+    {
+        Position      = new Point3D(5, 3, 8),
+        LookDirection = new Vector3D(-5, -3, -8),
+        UpDirection   = new Vector3D(0, 1, 0),
+        Width         = 15
+    };
+}
+```
+
+## Camera controller settings
+
+`Viewport3DX` exposes several properties that control how mouse and keyboard gestures manipulate the camera. These are set on the viewport, not on the camera object itself.
+
+| Viewport property | Type | Description |
+|---|---|---|
+| `CameraMode` | `CameraMode` | `Inspect` (orbit around target), `WalkAround` (first-person), or `FixedPosition` (pan/zoom only). |
+| `CameraRotationMode` | `CameraRotationMode` | `Trackball`, `Turntable`, or `Turnball`. |
+| `RotationSensitivity` | `double` | Multiplier for mouse-drag rotation speed. |
+| `ZoomSensitivity` | `double` | Multiplier for scroll-wheel zoom speed. |
+| `IsMoveEnabled` | `bool` | Enable/disable keyboard WASD movement. |
+
+```xml
+<hx:Viewport3DX
+    Camera="{Binding Camera}"
+    EffectsManager="{Binding EffectsManager}"
+    CameraMode="Inspect"
+    CameraRotationMode="Trackball"
+    RotationSensitivity="1.0"
+    ZoomSensitivity="1.0" />
+```
+
+<Warning>
+  Setting `FarPlaneDistance` to very large values (e.g. `1e6`) relative to `NearPlaneDistance` reduces depth-buffer precision and causes Z-fighting on nearby surfaces. Keep the near/far ratio below about 1:100 000 for typical scenes.
+</Warning>

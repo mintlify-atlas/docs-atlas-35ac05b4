@@ -1,0 +1,275 @@
+---
+title: "Scene graph"
+description: "How Helix Toolkit organizes 3D content as a tree of SceneNode objects, and how those nodes map to XAML elements in WPF, WinUI, and Avalonia."
+---
+
+The scene graph is the in-memory tree that Helix Toolkit traverses every frame to determine what to render. Each object in the tree is a `SceneNode`. Nodes form parent-child relationships: a child node inherits its parent's transform, and the renderer visits nodes in tree order, skipping any that fail the view-frustum test or have `Visible = false`.
+
+## Node hierarchy overview
+
+<CardGroup cols={2}>
+  <Card title="SceneNode" icon="circle-nodes">
+    Abstract base. Carries `ModelMatrix`, `Visible`, `IsHitTestVisible`, and the `RenderCore` that issues draw calls.
+  </Card>
+  <Card title="GroupNodeBase / GroupNode" icon="folder">
+    Container node. Manages an ordered list of child `SceneNode` objects and optionally accelerates hit-testing with an octree.
+  </Card>
+  <Card title="GeometryNode" icon="vector-square">
+    Adds geometry (`Geometry3D`) and bounding-box tracking to `SceneNode`.
+  </Card>
+  <Card title="MaterialGeometryNode" icon="palette">
+    Adds a `MaterialCore` to `GeometryNode`. Base for `MeshNode`, `LineNode`, and `PointNode`.
+  </Card>
+  <Card title="MeshNode" icon="cube">
+    Renders a triangle mesh. Exposes `CullMode`, `FrontCCW`, `WireframeColor`, and `InvertNormal`.
+  </Card>
+  <Card title="LineNode" icon="minus">
+    Renders line-list geometry. Configures `HitTestThickness` for picking.
+  </Card>
+  <Card title="PointNode" icon="circle-dot">
+    Renders point-list geometry with configurable point size.
+  </Card>
+  <Card title="BillboardNode" icon="image">
+    Screen-facing billboard quads. Supports text and texture atlases.
+  </Card>
+  <Card title="LightNode" icon="sun">
+    Base for `AmbientLightNode`, `DirectionalLightNode`, `PointLightNode`, and `SpotLightNode`.
+  </Card>
+  <Card title="BoneSkinMeshNode" icon="person-running">
+    Skeletal-animation mesh with bone weights and a skin transform.
+  </Card>
+</CardGroup>
+
+The full inheritance path for a rendered solid mesh is:
+
+```
+SceneNode
+  └── GroupNodeBase
+        └── GroupNode
+  └── GeometryNode
+        └── MaterialGeometryNode
+              └── MeshNode
+```
+
+## SceneNode core properties
+
+Every node exposes these properties from `HelixToolkit.SharpDX.Model.Scene.SceneNode`:
+
+| Property | Type | Description |
+|---|---|---|
+| `Name` | `string` | Identifies the node during debugging and animation look-up. |
+| `ModelMatrix` | `Matrix` | Local transform relative to the parent node. |
+| `TotalModelMatrix` | `Matrix` | Read-only. Accumulated world-space transform. |
+| `Visible` | `bool` | When `false`, the node and all its children are skipped. |
+| `IsHitTestVisible` | `bool` | Opt the node out of mouse-picking without hiding it. |
+| `RenderOrder` | `ushort` | Override the render sort key. Higher values render last. |
+| `Tag` | `object?` | Attach any view-model object without subclassing. |
+| `Parent` | `SceneNode?` | Set automatically when a node is added to a `GroupNodeBase`. |
+| `Items` | `ReadOnlyObservableFastList<SceneNode>` | Read-only view of children (populated on `GroupNodeBase`). |
+
+## GroupNodeBase: managing children
+
+`GroupNodeBase` provides the methods to build the tree at runtime:
+
+```csharp
+var root = new GroupNode();
+
+// Add a child
+var mesh = new MeshNode { Name = "Box" };
+root.AddChildNode(mesh);
+
+// Insert at a specific index
+root.InsertChildNode(0, anotherNode);
+
+// Move a child without detaching it
+root.MoveChildNode(fromIndex: 1, toIndex: 0);
+
+// Transfer to a different group
+root.TransferChildNode(mesh, targetGroup);
+
+// Remove and detach
+root.RemoveChildNode(mesh);             // disposes render resources
+root.RemoveChildNode(mesh, detachChild: false); // keep alive for re-use
+
+// Remove all children
+root.Clear();
+
+// Remove self from its own parent
+mesh.RemoveSelf();
+```
+
+`GroupNode` additionally maintains an optional `IOctreeManager` for accelerated spatial queries:
+
+```csharp
+var groupNode = new GroupNode
+{
+    OctreeManager = new OctreeMeshManager()
+};
+```
+
+## Attaching nodes to the viewport
+
+The viewport (e.g. `Viewport3DX` in WPF) owns an `IEffectsManager` and a scene root `GroupNode`. Nodes are activated by calling `Attach(IEffectsManager)`, which allocates GPU resources. When you add a node to an already-attached group, `Attach` is called automatically. Calling `Detach()` releases those GPU resources.
+
+You do not call `Attach` yourself when working through the XAML layer — the framework handles it. When working code-side with `SceneNode` directly:
+
+```csharp
+// effectsManager comes from Viewport3DX.EffectsManager (or DefaultEffectsManager)
+var meshNode = new MeshNode
+{
+    Geometry = builder.ToMeshGeometry3D(),
+    Material = PhongMaterials.Blue.Core
+};
+
+// Adding to an attached group triggers Attach automatically
+viewportGroupNode.AddChildNode(meshNode);
+```
+
+## Element3D: the XAML wrapper
+
+Every `SceneNode` subclass has a matching `Element3D` subclass in the WPF/WinUI/Avalonia layer. `Element3D` is a `DependencyObject` that holds a `SceneNode` in its `SceneNode` property and bridges WPF dependency properties to the core node's fields.
+
+| XAML element | Scene node |
+|---|---|
+| `MeshGeometryModel3D` | `MeshNode` |
+| `LineGeometryModel3D` | `LineNode` |
+| `PointGeometryModel3D` | `PointNode` |
+| `BillboardTextModel3D` | `BillboardNode` |
+| `GroupModel3D` | `GroupNode` |
+| `DirectionalLight3D` | `DirectionalLightNode` |
+| `PointLight3D` | `PointLightNode` |
+| `SpotLight3D` | `SpotLightNode` |
+| `AmbientLight3D` | `AmbientLightNode` |
+
+The `Transform` dependency property on `Element3D` feeds directly into `SceneNode.ModelMatrix`:
+
+```csharp
+// Inside Element3D's property-changed handler:
+element.SceneNode.ModelMatrix = (transform as Transform3D)?.Value.ToMatrix() ?? Matrix.Identity;
+```
+
+## Transforms
+
+Transforms accumulate down the tree. When you set `ModelMatrix` on a node:
+
+1. The node marks itself as `NeedMatrixUpdate = true`.
+2. On the next `Update` call, `ComputeTransformMatrix` multiplies the parent's `TotalModelMatrixInternal` by this node's `ModelMatrix`.
+3. All children are then marked dirty and recomputed in turn.
+
+<Tabs>
+  <Tab title="XAML">
+    ```xml
+    <!-- Translate a mesh group 5 units along X -->
+    <hx:GroupModel3D>
+        <hx:GroupModel3D.Transform>
+            <TranslateTransform3D OffsetX="5" />
+        </hx:GroupModel3D.Transform>
+
+        <hx:MeshGeometryModel3D
+            Geometry="{Binding BoxGeometry}"
+            Material="{Binding BoxMaterial}" />
+    </hx:GroupModel3D>
+    ```
+  </Tab>
+  <Tab title="C#">
+    ```csharp
+    using HelixToolkit.Maths;
+
+    // Build a matrix that translates 5 units along X
+    var group = new GroupNode();
+    group.ModelMatrix = Matrix.Translation(5f, 0f, 0f);
+
+    var mesh = new MeshNode
+    {
+        Geometry = builder.ToMeshGeometry3D(),
+        Material = PhongMaterials.Red.Core,
+        // Local offset within the group
+        ModelMatrix = Matrix.Translation(0f, 1f, 0f)
+    };
+
+    group.AddChildNode(mesh);
+    // mesh.TotalModelMatrix == Translation(5, 1, 0)
+    ```
+  </Tab>
+</Tabs>
+
+## Building a node hierarchy: complete example
+
+<Tabs>
+  <Tab title="XAML">
+    ```xml
+    <hx:Viewport3DX
+        Camera="{Binding Camera}"
+        EffectsManager="{Binding EffectsManager}">
+
+        <hx:AmbientLight3D Color="#404040" />
+        <hx:DirectionalLight3D Direction="-1,-1,-1" Color="White" />
+
+        <!-- Root group: all children share this transform -->
+        <hx:GroupModel3D>
+            <hx:GroupModel3D.Transform>
+                <ScaleTransform3D ScaleX="2" ScaleY="2" ScaleZ="2" />
+            </hx:GroupModel3D.Transform>
+
+            <hx:MeshGeometryModel3D
+                Geometry="{Binding BoxGeometry}"
+                Material="{Binding RedMaterial}" />
+
+            <hx:MeshGeometryModel3D
+                Geometry="{Binding SphereGeometry}"
+                Material="{Binding BlueMaterial}">
+                <hx:MeshGeometryModel3D.Transform>
+                    <TranslateTransform3D OffsetX="3" />
+                </hx:MeshGeometryModel3D.Transform>
+            </hx:MeshGeometryModel3D>
+
+        </hx:GroupModel3D>
+    </hx:Viewport3DX>
+    ```
+  </Tab>
+  <Tab title="C#">
+    ```csharp
+    using HelixToolkit.SharpDX.Model.Scene;
+    using HelixToolkit.Maths;
+
+    // Build geometry
+    var boxBuilder = new MeshBuilder();
+    boxBuilder.AddBox(Vector3.Zero, 1f, 1f, 1f, BoxFaces.All);
+
+    var sphereBuilder = new MeshBuilder();
+    sphereBuilder.AddSphere(Vector3.Zero, 0.5f);
+
+    // Construct the tree
+    var root = new GroupNode
+    {
+        Name = "Root",
+        ModelMatrix = Matrix.Scaling(2f)
+    };
+
+    var boxNode = new MeshNode
+    {
+        Name     = "Box",
+        Geometry = boxBuilder.ToMeshGeometry3D(),
+        Material = PhongMaterials.Red.Core
+    };
+
+    var sphereNode = new MeshNode
+    {
+        Name        = "Sphere",
+        Geometry    = sphereBuilder.ToMeshGeometry3D(),
+        Material    = PhongMaterials.Blue.Core,
+        ModelMatrix = Matrix.Translation(3f, 0f, 0f)
+    };
+
+    root.AddChildNode(boxNode);
+    root.AddChildNode(sphereNode);
+
+    // Add the root to the viewport's scene (via XAML ItemsSource or code-behind)
+    viewport.Items.Add(root);
+    ```
+  </Tab>
+</Tabs>
+
+<Note>
+  `GroupNode` has an optional `OctreeManager`. Assign one when you have many child meshes and need fast hit-testing or frustum culling across large scenes. For small scenes the default linear traversal is faster.
+</Note>

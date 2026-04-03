@@ -1,97 +1,57 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "Helix Toolkit"
+description: "A collection of 3D components and scene graph libraries for .NET — WPF, WinUI, and Avalonia with a DirectX 11 engine."
 ---
 
-## Setting up
+Helix Toolkit is an open-source .NET library for building interactive 3D applications. It provides a high-performance DirectX 11 rendering engine, geometry builders, material systems, animation, and model importers — all with full XAML/MVVM support.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Install Helix Toolkit and render your first 3D scene in minutes
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="NuGet Packages" icon="box" href="/packages">
+    Choose the right package for your platform
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Core Concepts" icon="cube" href="/concepts/scene-graph">
+    Scene graph, cameras, lighting, and materials explained
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Platform Guides" icon="window" href="/guides/wpf-sharpdx">
+    Step-by-step guides for WPF, WinUI, and Avalonia
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## Key features
 
-Everything you need to create world-class documentation.
+<CardGroup cols={2}>
+  <Card title="DirectX 11 engine" icon="microchip">
+    High-performance SharpDX rendering with PBR materials, instancing, and order-independent transparency
+  </Card>
+  <Card title="XAML & MVVM" icon="code">
+    Full data-binding support. Works with any MVVM framework out of the box
+  </Card>
+  <Card title="Geometry builder" icon="shapes">
+    Parametric mesh generation — spheres, boxes, tubes, arrows, cones, and more
+  </Card>
+  <Card title="Model import/export" icon="file-import">
+    Load FBX, OBJ, GLTF, STL, PLY and more via Assimp. Export to OBJ, STL, Collada, and others
+  </Card>
+  <Card title="Animations" icon="film">
+    Skeletal animation with bone skinning, morph targets, and keyframe node animations
+  </Card>
+  <Card title="Post-processing" icon="sparkles">
+    Bloom, X-ray, mesh outline, SSAO, and border highlight effects
+  </Card>
+</CardGroup>
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+## Platform support
 
-## Need inspiration?
+| Platform | Package | Renderer |
+|---|---|---|
+| WPF (.NET 6+) | `HelixToolkit.Wpf.SharpDX` | DirectX 11 |
+| WPF (.NET 6+) | `HelixToolkit.Wpf` | WPF Media3D |
+| WinUI 3 | `HelixToolkit.WinUI.SharpDX` | DirectX 11 |
+| Avalonia | `HelixToolkit.Avalonia.SharpDX` | DirectX 11 |
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+<Note>
+Helix Toolkit v3 is the current major version. v2 is in maintenance mode (critical bug fixes only).
+</Note>

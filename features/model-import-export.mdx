@@ -1,0 +1,259 @@
+---
+title: "Model Import & Export"
+description: Loading and saving 3D models with the Assimp integration and built-in importers.
+---
+
+Helix Toolkit provides two import paths. The Assimp integration (`HelixToolkit.SharpDX.Assimp`) supports over 40 formats and is the recommended path for the SharpDX/WinUI renderer. The WPF package includes lightweight built-in readers for OBJ, STL, and PLY that work without a native dependency.
+
+---
+
+## Assimp importer
+
+The `Importer` class wraps [SharpAssimp](https://github.com/assimp/assimp) and converts the scene graph into a `HelixToolkitScene` that is ready to attach to a SharpDX viewport.
+
+### Basic loading
+
+```csharp
+using HelixToolkit.SharpDX.Assimp;
+
+using var importer = new Importer();
+HelixToolkitScene? scene = importer.Load("model.fbx");
+
+if (scene is not null)
+{
+    viewport.Items.Add(scene.Root);
+}
+```
+
+`Load()` returns `null` when the format is unsupported or a fatal error occurs. Check `importer.ErrorCode` for details.
+
+### Async loading
+
+Loading on a background thread keeps the UI responsive for large files.
+
+```csharp
+using var importer = new Importer();
+
+HelixToolkitScene? scene = await Task.Run(() => importer.Load("large_scene.obj"));
+
+if (scene is not null)
+{
+    // Marshal back to UI thread before modifying the viewport
+    Dispatcher.Invoke(() => viewport.Items.Add(scene.Root));
+}
+```
+
+### Error handling
+
+```csharp
+using var importer = new Importer();
+
+importer.AssimpExceptionOccurred += (_, ex) =>
+    Console.Error.WriteLine($"Assimp exception: {ex.Message}");
+
+var errorCode = importer.Load("model.glb", out HelixToolkitScene? scene);
+
+if (!errorCode.HasFlag(ErrorCode.Succeed))
+{
+    Console.Error.WriteLine($"Import failed: {errorCode}");
+    return;
+}
+```
+
+---
+
+## ImporterConfiguration
+
+Pass an `ImporterConfiguration` instance to customise how the importer processes the file.
+
+```csharp
+var config = new ImporterConfiguration
+{
+    // Assimp post-process pipeline (FlipUVs is mandatory for DirectX sampling)
+    AssimpPostProcessSteps = PostProcessSteps.Triangulate
+                           | PostProcessSteps.JoinIdenticalVertices
+                           | PostProcessSteps.FlipUVs,
+
+    // Convert meshes in parallel (faster for scenes with many meshes)
+    EnableParallelProcessing = true,
+
+    // Import embedded animations
+    ImportAnimations = true,
+
+    // Scale the entire model on import (e.g. cm → m)
+    GlobalScale = 0.01f,
+
+    // Force back-face culling for all meshes
+    ForceCullMode = true,
+    CullMode = CullMode.Back,
+
+    // Build a spatial octree for fast hit-testing
+    BuildOctree = true,
+
+    // Strip emissive colour (useful for un-lit assets)
+    IgnoreEmissiveColor = false,
+
+    // Fallback animation tick rate when the file does not declare one
+    TickesPerSecond = 25f,
+
+    // Create a visible skeleton mesh for skinned models (debugging)
+    CreateSkeletonForBoneSkinningMesh = false,
+};
+
+using var importer = new Importer();
+HelixToolkitScene? scene = importer.Load("character.dae", config);
+```
+
+### Key configuration options
+
+| Property | Default | Description |
+|---|---|---|
+| `AssimpPostProcessSteps` | Triangulate, JoinIdenticalVertices, FindDegenerates, SortByPrimitiveType, RemoveRedundantMaterials, FlipUVs | Assimp post-processing pipeline |
+| `EnableParallelProcessing` | `false` | Process meshes concurrently |
+| `ImportAnimations` | `true` | Import skeletal and node animations |
+| `GlobalScale` | `1.0` | Uniform scale applied to the whole scene |
+| `FlipWindingOrder` | `false` | Reverse triangle winding |
+| `IsSourceMatrixColumnMajor` | `true` | Most exporters use column-major; set to `false` for row-major sources |
+| `BuildOctree` | `true` | Build a spatial octree during load for hit-testing |
+| `ImportMaterialType` | `Auto` | Force a specific material type (`Phong`, `PBR`, `Diffuse`) |
+| `CreateSkeletonForBoneSkinningMesh` | `false` | Emit a separate skeleton mesh node |
+| `TickesPerSecond` | `25` | Fallback animation rate |
+
+<Note>
+  `PostProcessSteps.FlipUVs` is required for correct texture sampling in DirectX. Removing it will invert all texture coordinates.
+</Note>
+
+---
+
+## HelixToolkitScene structure
+
+After a successful load, `HelixToolkitScene` exposes:
+
+```csharp
+HelixToolkitScene scene = importer.Load("model.gltf")!;
+
+// Root SceneNode — add directly to the viewport
+SceneNode root = scene.Root;
+
+// Flat list of all animations embedded in the file
+IList<Animation> animations = scene.Animations;
+
+// Check for embedded animations
+bool hasAnimations = scene.HasAnimation;
+```
+
+The scene graph mirrors the source file's node hierarchy. Each node may contain mesh geometry, materials, lights, or cameras.
+
+---
+
+## Exporter
+
+The `Exporter` class converts a `HelixToolkitScene` or a `SceneNode` tree back to a file. The set of supported output formats is determined at runtime from the installed native Assimp library.
+
+### Export to file
+
+```csharp
+using HelixToolkit.SharpDX.Assimp;
+
+using var exporter = new Exporter();
+
+// scene was previously loaded or constructed
+ErrorCode result = exporter.ExportToFile("output.obj", scene, "obj");
+
+if (!result.HasFlag(ErrorCode.Succeed))
+{
+    Console.Error.WriteLine("Export failed.");
+}
+```
+
+### Export to memory blob
+
+Useful for in-memory processing or network transfer without writing to disk.
+
+```csharp
+using var exporter = new Exporter();
+
+var result = exporter.ExportToBlob(scene.Root, "glb", out ExportDataBlob? blob);
+
+if (result.HasFlag(ErrorCode.Succeed) && blob is not null)
+{
+    File.WriteAllBytes("output.glb", blob.Data);
+}
+```
+
+### Listing supported export formats
+
+```csharp
+foreach (var fmt in Exporter.SupportedFormats)
+{
+    Console.WriteLine($"{fmt.Description} (*.{fmt.FileExtension})  id={fmt.FormatId}");
+}
+```
+
+Pass the `FormatId` string (e.g. `"obj"`, `"gltf2"`, `"stl"`) as the `formatId` argument to `ExportToFile`.
+
+<Warning>
+  Not all formats supported for import can be exported. Always check `Exporter.SupportedFormats` or validate with `AssimpContext.IsExportFormatSupported` before calling `ExportToFile`.
+</Warning>
+
+---
+
+## Checking supported import formats
+
+```csharp
+// All file extensions the current Assimp build can read
+string[] formats = Importer.SupportedFormats;   // e.g. ".fbx", ".obj", ".glb", …
+
+// Ready-to-use filter string for an OpenFileDialog
+string filter = Importer.SupportedFormatsString;
+```
+
+---
+
+## Full async load-and-display example
+
+```csharp
+using HelixToolkit.SharpDX.Assimp;
+using HelixToolkit.SharpDX.Model.Scene;
+
+private async Task LoadModelAsync(string filePath)
+{
+    var config = new ImporterConfiguration
+    {
+        EnableParallelProcessing = true,
+        ImportAnimations = true,
+        BuildOctree = true,
+    };
+
+    HelixToolkitScene? scene = null;
+    Exception? loadError = null;
+
+    await Task.Run(() =>
+    {
+        using var importer = new Importer();
+        importer.AssimpExceptionOccurred += (_, ex) => loadError = ex;
+
+        var code = importer.Load(filePath, out scene);
+        if (!code.HasFlag(ErrorCode.Succeed))
+        {
+            loadError = new InvalidOperationException($"Load failed: {code}");
+        }
+    });
+
+    if (loadError is not null)
+    {
+        MessageBox.Show(loadError.Message, "Import error");
+        return;
+    }
+
+    // Switch back to UI thread before touching the viewport
+    await Dispatcher.InvokeAsync(() =>
+    {
+        if (scene?.Root is not null)
+        {
+            viewport.Items.Add(scene.Root);
+            viewport.ZoomExtents();
+        }
+    });
+}
+```

@@ -1,0 +1,95 @@
+{
+  "projectType": "sdk-library",
+  "projectName": "Helix Toolkit",
+  "projectDescription": "A collection of 3D components and scene graph libraries for .NET, supporting WPF, WinUI, and Avalonia with a DirectX 11 engine built on SharpDX.",
+  "theme": "aspen",
+  "primaryColor": "#1E6BB8",
+  "lightColor": "#4A9EE0",
+  "darkColor": "#0D3B6E",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Getting Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "packages"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/scene-graph",
+              "concepts/cameras",
+              "concepts/lighting",
+              "concepts/materials"
+            ]
+          },
+          {
+            "group": "Platform Guides",
+            "pages": [
+              "guides/wpf",
+              "guides/wpf-sharpdx",
+              "guides/winui",
+              "guides/avalonia"
+            ]
+          },
+          {
+            "group": "Features",
+            "pages": [
+              "features/geometry-builder",
+              "features/model-import-export",
+              "features/animations",
+              "features/post-effects",
+              "features/performance"
+            ]
+          },
+          {
+            "group": "Reference",
+            "pages": [
+              "reference/scene-nodes",
+              "reference/materials",
+              "reference/math",
+              "reference/faq"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "DirectX 11 (SharpDX) 3D engine with scene graph",
+    "WPF, WinUI, and Avalonia UI platform support",
+    "Mesh builder for parametric 3D geometry (spheres, boxes, tubes, etc.)",
+    "PBR and Phong material systems",
+    "Skeletal animation and morph targets",
+    "Post-processing effects (bloom, outline, SSAO, X-ray)",
+    "Order-independent transparency rendering",
+    "3D model import/export (OBJ, STL, PLY, FBX via Assimp)",
+    "Particle system support",
+    "Instancing and batched rendering",
+    "Camera controllers with mouse/touch input",
+    "MVVM-compatible scene graph bindings"
+  ],
+  "publicApiSurface": [
+    "MeshBuilder (HelixToolkit.Geometry)",
+    "MeshGeometry3D (HelixToolkit.Geometry)",
+    "Viewport3DX (HelixToolkit.Wpf.SharpDX)",
+    "HelixViewport3D (HelixToolkit.Wpf)",
+    "MeshNode (HelixToolkit.SharpDX)",
+    "GroupNode (HelixToolkit.SharpDX)",
+    "PhongMaterialCore / PBRMaterialCore (HelixToolkit.SharpDX)",
+    "PerspectiveCameraCore / OrthographicCameraCore (HelixToolkit.SharpDX)",
+    "Importer / Exporter (HelixToolkit.SharpDX.Assimp)",
+    "BoneSkinMeshNode (HelixToolkit.SharpDX)",
+    "ParticleStormNode (HelixToolkit.SharpDX)",
+    "NodePostEffectBloom / NodePostEffectXRay (HelixToolkit.SharpDX)",
+    "InstancingMeshNode (HelixToolkit.SharpDX)",
+    "VolumeTextureNode (HelixToolkit.SharpDX)",
+    "ArrowVisual3D / SphereVisual3D / BoxVisual3D (HelixToolkit.Wpf)",
+    "Vector3 / Matrix / BoundingBox / Quaternion (HelixToolkit.Maths)"
+  ]
+}

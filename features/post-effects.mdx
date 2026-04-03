@@ -1,0 +1,332 @@
+---
+title: "Post-processing Effects"
+description: Bloom, X-ray, outline, and other post-processing effects.
+---
+
+Post-processing effects in Helix Toolkit are `SceneNode` subclasses that live in the scene graph. They are rendered after all geometry passes and operate on the output render target. Effects are attached by adding them as children of the nodes they should influence — or as top-level nodes when a global effect is desired.
+
+<Note>
+  Post-effects require Feature Level 11. They are not available when the device is limited to Feature Level 10 (see [Performance](/features/performance)).
+</Note>
+
+---
+
+## NodePostEffectBloom
+
+Applies a bloom (glow) pass over the full rendered image. Bright areas above a configurable threshold are extracted, blurred, and blended back into the scene.
+
+### Properties
+
+| Property | Type | Description |
+|---|---|---|
+| `EffectName` | `string` | Internal effect name tag |
+| `ThresholdColor` | `Color4` | Minimum colour brightness to extract as bloom |
+| `NumberOfBlurPass` | `int` | Number of blur iterations (higher = softer, wider glow) |
+| `BloomExtractIntensity` | `float` | Scale applied to extracted bright regions |
+| `BloomPassIntensity` | `float` | Scale applied during each blur pass |
+| `BloomCombineIntensity` | `float` | Weight of the bloom layer in the final composite |
+| `BloomCombineSaturation` | `float` | Saturation of the bloom contribution |
+
+### XAML
+
+```xml
+<hx:Viewport3DX>
+    <!-- Scene geometry nodes… -->
+
+    <hx:NodePostEffectBloom
+        EffectName="bloom"
+        NumberOfBlurPass="3"
+        BloomExtractIntensity="1.0"
+        BloomPassIntensity="0.95"
+        BloomCombineIntensity="0.8"
+        BloomCombineSaturation="1.0" />
+</hx:Viewport3DX>
+```
+
+### C#
+
+```csharp
+var bloom = new NodePostEffectBloom
+{
+    EffectName = "bloom",
+    NumberOfBlurPass = 3,
+    BloomExtractIntensity = 1.0f,
+    BloomPassIntensity = 0.95f,
+    BloomCombineIntensity = 0.8f,
+    BloomCombineSaturation = 1.0f,
+};
+
+viewport.Items.Add(bloom);
+```
+
+---
+
+## NodePostEffectMeshOutlineBlur
+
+Renders a soft blurred outline around tagged meshes. A mesh opts into this effect by setting its `PostEffectName` to match the effect node's `EffectName`.
+
+### Properties
+
+| Property | Type | Description |
+|---|---|---|
+| `EffectName` | `string` | Tag name — must match the mesh's `PostEffectName` |
+| `Color` | `Color4` | Outline colour |
+| `ScaleX` | `float` | Horizontal blur spread |
+| `ScaleY` | `float` | Vertical blur spread |
+| `NumberOfBlurPass` | `int` | Number of blur iterations |
+
+### XAML
+
+```xml
+<hx:Viewport3DX>
+    <!-- Mesh that receives the outline -->
+    <hx:MeshGeometryModel3D
+        PostEffectName="outline_selected"
+        Geometry="{Binding SelectedMesh}"
+        Material="{Binding Material}" />
+
+    <!-- Effect node -->
+    <hx:NodePostEffectMeshOutlineBlur
+        EffectName="outline_selected"
+        Color="Yellow"
+        ScaleX="1.5"
+        ScaleY="1.5"
+        NumberOfBlurPass="2" />
+</hx:Viewport3DX>
+```
+
+### C#
+
+```csharp
+// Tag the mesh
+meshNode.PostEffectNames = "outline_selected";
+
+// Add the effect node
+var outlineEffect = new NodePostEffectMeshOutlineBlur
+{
+    EffectName = "outline_selected",
+    Color = new Color4(1f, 1f, 0f, 1f), // Yellow
+    ScaleX = 1.5f,
+    ScaleY = 1.5f,
+    NumberOfBlurPass = 2,
+};
+
+viewport.Items.Add(outlineEffect);
+```
+
+---
+
+## NodePostEffectBorderHighlight
+
+`NodePostEffectBorderHighlight` extends `NodePostEffectMeshOutlineBlur` and adds a `DrawMode` property to control whether outlines are drawn separately per mesh or merged into a single pass.
+
+### Additional property
+
+| Property | Type | Description |
+|---|---|---|
+| `DrawMode` | `OutlineMode` | `Merged` (default) or `Separated` |
+
+### XAML
+
+```xml
+<hx:NodePostEffectBorderHighlight
+    EffectName="border"
+    Color="Orange"
+    DrawMode="Separated"
+    NumberOfBlurPass="1" />
+```
+
+### C#
+
+```csharp
+var borderEffect = new NodePostEffectBorderHighlight
+{
+    EffectName = "border",
+    Color = Color.Orange.ToColor4(),
+    DrawMode = OutlineMode.Separated,
+    NumberOfBlurPass = 1,
+};
+
+viewport.Items.Add(borderEffect);
+```
+
+<Tip>
+  Use `DrawMode.Separated` when you need each tagged mesh to have an independent outline colour. Use `DrawMode.Merged` for a single selection highlight over a group of objects.
+</Tip>
+
+---
+
+## NodePostEffectXRay
+
+Renders tagged meshes with an X-ray style: the mesh is visible through other geometry with a translucent, tinted appearance. A double-pass mode renders the back faces first for a more volumetric look.
+
+### Properties
+
+| Property | Type | Description |
+|---|---|---|
+| `EffectName` | `string` | Tag name — must match the mesh's `PostEffectName` |
+| `Color` | `Color4` | X-ray tint colour |
+| `OutlineFadingFactor` | `float` | Controls how quickly the effect fades toward the mesh interior |
+| `EnableDoublePass` | `bool` | Render back faces first for a fuller volumetric X-ray |
+
+### XAML
+
+```xml
+<hx:Viewport3DX>
+    <hx:MeshGeometryModel3D
+        PostEffectName="xray"
+        Geometry="{Binding Mesh}"
+        Material="{Binding Material}" />
+
+    <hx:NodePostEffectXRay
+        EffectName="xray"
+        Color="#800080FF"
+        OutlineFadingFactor="0.8"
+        EnableDoublePass="True" />
+</hx:Viewport3DX>
+```
+
+### C#
+
+```csharp
+meshNode.PostEffectNames = "xray";
+
+var xray = new NodePostEffectXRay
+{
+    EffectName = "xray",
+    Color = new Color4(0f, 0.5f, 1f, 0.5f),
+    OutlineFadingFactor = 0.8f,
+    EnableDoublePass = true,
+};
+
+viewport.Items.Add(xray);
+```
+
+---
+
+## NodePostEffectXRayGrid
+
+An extended X-ray effect that overlays a grid pattern on tagged meshes. The grid is visible even through occluding geometry, making it useful for visualising internal structure or hidden geometry.
+
+### Properties
+
+| Property | Type | Description |
+|---|---|---|
+| `EffectName` | `string` | Tag name |
+| `Color` | `Color4` | Grid line colour |
+| `GridDensity` | `int` | Number of grid lines |
+| `DimmingFactor` | `float` | Darkening applied to occluded regions |
+| `BlendingFactor` | `float` | Blend ratio between the grid and original mesh colour |
+| `XRayDrawingPassName` | `string` | Override the name of the final compositing pass |
+
+### XAML
+
+```xml
+<hx:Viewport3DX>
+    <hx:MeshGeometryModel3D
+        PostEffectName="xray_grid"
+        Geometry="{Binding Mesh}"
+        Material="{Binding Material}" />
+
+    <hx:NodePostEffectXRayGrid
+        EffectName="xray_grid"
+        Color="#6000BFFF"
+        GridDensity="4"
+        DimmingFactor="0.5"
+        BlendingFactor="0.6" />
+</hx:Viewport3DX>
+```
+
+### C#
+
+```csharp
+meshNode.PostEffectNames = "xray_grid";
+
+var xrayGrid = new NodePostEffectXRayGrid
+{
+    EffectName = "xray_grid",
+    Color = new Color4(0f, 0.75f, 1f, 0.38f),
+    GridDensity = 4,
+    DimmingFactor = 0.5f,
+    BlendingFactor = 0.6f,
+};
+
+viewport.Items.Add(xrayGrid);
+```
+
+---
+
+## Attaching effects to scene nodes
+
+All effects that target specific meshes (outline, X-ray) use a name-based tagging system:
+
+<Steps>
+  <Step title="Set PostEffectNames on the mesh node">
+    Assign the same string to the mesh as the effect's `EffectName`.
+
+    ```csharp
+    // SharpDX scene node
+    meshNode.PostEffectNames = "my_effect";
+
+    // WPF element
+    model.PostEffectName = "my_effect";
+    ```
+  </Step>
+  <Step title="Add the effect node to the scene">
+    The effect node must be present in the scene graph. It does not need to be a child of the tagged mesh — it can be at any level.
+
+    ```csharp
+    var effect = new NodePostEffectMeshOutlineBlur
+    {
+        EffectName = "my_effect",
+        Color = Color.Cyan.ToColor4(),
+        NumberOfBlurPass = 2,
+    };
+    viewport.Items.Add(effect);
+    ```
+  </Step>
+  <Step title="Multiple effects on one mesh">
+    Separate multiple effect names with a semicolon:
+
+    ```csharp
+    meshNode.PostEffectNames = "outline_selected;xray";
+    ```
+  </Step>
+</Steps>
+
+---
+
+## Combining effects
+
+Effects compose additively. You can add multiple effect nodes to the same scene and tag meshes independently.
+
+```csharp
+// Global bloom on the entire scene
+viewport.Items.Add(new NodePostEffectBloom
+{
+    NumberOfBlurPass = 2,
+    BloomCombineIntensity = 0.6f,
+});
+
+// Outline on selected objects
+viewport.Items.Add(new NodePostEffectMeshOutlineBlur
+{
+    EffectName = "selected",
+    Color = Color.Yellow.ToColor4(),
+    NumberOfBlurPass = 1,
+});
+
+// X-ray grid on hidden geometry
+viewport.Items.Add(new NodePostEffectXRayGrid
+{
+    EffectName = "hidden",
+    Color = new Color4(0f, 0.75f, 1f, 0.4f),
+    GridDensity = 4,
+    DimmingFactor = 0.4f,
+    BlendingFactor = 0.5f,
+});
+
+// Tag meshes appropriately
+selectedMeshNode.PostEffectNames = "selected";
+hiddenMeshNode.PostEffectNames = "hidden";
+```

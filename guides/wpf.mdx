@@ -1,0 +1,240 @@
+---
+title: "WPF (Media3D)"
+description: "Using HelixToolkit.Wpf with WPF's built-in Media3D rendering pipeline."
+---
+
+`HelixToolkit.Wpf` builds on top of WPF's built-in `System.Windows.Media.Media3D` namespace. It adds a large library of ready-made Visual3D primitives, model importers and exporters, and a camera controller — all without any dependency on DirectX or SharpDX.
+
+## When to use HelixToolkit.Wpf vs HelixToolkit.Wpf.SharpDX
+
+| | `HelixToolkit.Wpf` | `HelixToolkit.Wpf.SharpDX` |
+|---|---|---|
+| Renderer | WPF software/hardware pipeline (Media3D) | DirectX 11 via SharpDX |
+| Setup effort | Minimal — no EffectsManager required | Requires `DefaultEffectsManager` in your view model |
+| Performance | Suitable for lightweight scenes | Handles large meshes, instancing, and post-processing |
+| Platform | Windows only (WPF) | Windows only (WPF) |
+| Best for | Tooling, CAD viewers, low-polygon scenes | Real-time visualization, large datasets, PBR materials |
+
+Choose `HelixToolkit.Wpf` when you want the simplest possible integration and your scene does not require high polygon counts, instanced rendering, or custom shaders. Switch to `HelixToolkit.Wpf.SharpDX` when rendering performance or advanced visual effects become a requirement.
+
+## Installation
+
+<CodeGroup>
+
+```bash dotnet CLI
+dotnet add package HelixToolkit.Wpf
+```
+
+```powershell Package Manager Console
+Install-Package HelixToolkit.Wpf
+```
+
+</CodeGroup>
+
+<Note>
+  `HelixToolkit.Wpf` requires .NET 6 or later and targets Windows. It does not depend on DirectX feature levels.
+</Note>
+
+## Add HelixViewport3D to a window
+
+Declare the Helix Toolkit XML namespace and place `HelixViewport3D` anywhere in your layout. The control wraps WPF's `Viewport3D` and adds a built-in camera controller, coordinate system indicator, and view cube.
+
+```xml MainWindow.xaml
+<Window x:Class="MyApp.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:hx="http://helix-toolkit.org/wpf"
+        Title="My 3D App" Width="900" Height="600">
+
+    <hx:HelixViewport3D ShowCoordinateSystem="True"
+                        ZoomExtentsWhenLoaded="True">
+
+        <!-- Default lighting rig -->
+        <hx:DefaultLights />
+
+        <!-- Add Visual3D children here -->
+        <hx:BoxVisual3D Center="0,0,0" Width="1" Height="1" Length="1">
+            <hx:BoxVisual3D.Material>
+                <DiffuseMaterial Brush="SteelBlue" />
+            </hx:BoxVisual3D.Material>
+        </hx:BoxVisual3D>
+
+    </hx:HelixViewport3D>
+</Window>
+```
+
+<Tip>
+  `ZoomExtentsWhenLoaded="True"` automatically fits the camera to the scene when the window opens, so you never start with an empty view.
+</Tip>
+
+## Visual3D primitives
+
+`HelixToolkit.Wpf` ships a full set of parametric mesh primitives. All of them inherit from `MeshElement3D` and accept `Material` and `BackMaterial` properties.
+
+| Class | Key properties |
+|---|---|
+| `ArrowVisual3D` | `Point1`, `Point2`, `Diameter`, `HeadLength` |
+| `BoxVisual3D` | `Center`, `Width`, `Height`, `Length` |
+| `CubeVisual3D` | `SideLength` |
+| `EllipsoidVisual3D` | `Center`, `RadiusX`, `RadiusY`, `RadiusZ` |
+| `ExtrudedVisual3D` | `Section`, `Path`, `IsPathClosed` |
+| `GridLinesVisual3D` | `Width`, `Length`, `MinorDistance`, `MajorDistance` |
+| `HelixVisual3D` | `Turns`, `Radius`, `Phase` |
+| `PieSliceVisual3D` | `Center`, `InnerRadius`, `OuterRadius`, `StartAngle`, `EndAngle` |
+| `PipeVisual3D` | `Point1`, `Point2`, `Diameter`, `InnerDiameter` |
+| `QuadVisual3D` | `Point1`–`Point4` |
+| `RectangleVisual3D` | `Origin`, `Normal`, `Width`, `Length` |
+| `SphereVisual3D` | `Center`, `Radius`, `ThetaDiv`, `PhiDiv` |
+| `TorusVisual3D` | `TorusDiameter`, `TubeDiameter` |
+| `TruncatedConeVisual3D` | `Origin`, `Height`, `BaseRadius`, `TopRadius` |
+| `TubeVisual3D` | `Path`, `Diameter`, `IsPathClosed` |
+
+<Tabs>
+  <Tab title="XAML">
+
+```xml
+<hx:HelixViewport3D xmlns:hx="http://helix-toolkit.org/wpf">
+    <hx:DefaultLights />
+
+    <hx:SphereVisual3D Center="0,0,0" Radius="0.5">
+        <hx:SphereVisual3D.Material>
+            <DiffuseMaterial Brush="Tomato" />
+        </hx:SphereVisual3D.Material>
+    </hx:SphereVisual3D>
+
+    <hx:ArrowVisual3D Point1="0,0,0" Point2="0,2,0"
+                      Diameter="0.06" Fill="Gold" />
+
+    <hx:TubeVisual3D Diameter="0.15">
+        <hx:TubeVisual3D.Path>
+            <Point3DCollection>
+                0,0,0 1,0,0 1,1,0 1,1,1
+            </Point3DCollection>
+        </hx:TubeVisual3D.Path>
+        <hx:TubeVisual3D.Material>
+            <DiffuseMaterial Brush="MediumSeaGreen" />
+        </hx:TubeVisual3D.Material>
+    </hx:TubeVisual3D>
+</hx:HelixViewport3D>
+```
+
+  </Tab>
+  <Tab title="C#">
+
+```csharp
+using HelixToolkit.Wpf;
+using System.Windows.Media;
+using System.Windows.Media.Media3D;
+
+var viewport = new HelixViewport3D();
+viewport.Children.Add(new DefaultLights());
+
+var sphere = new SphereVisual3D
+{
+    Center = new Point3D(0, 0, 0),
+    Radius = 0.5,
+    Material = new DiffuseMaterial(Brushes.Tomato)
+};
+viewport.Children.Add(sphere);
+
+var arrow = new ArrowVisual3D
+{
+    Point1 = new Point3D(0, 0, 0),
+    Point2 = new Point3D(0, 2, 0),
+    Diameter = 0.06,
+    Fill = Brushes.Gold
+};
+viewport.Children.Add(arrow);
+```
+
+  </Tab>
+</Tabs>
+
+## Importing models
+
+`HelixToolkit.Wpf` includes built-in readers for several common file formats. Use `ModelImporter` as a convenience wrapper that selects the right reader by file extension, or instantiate a specific reader directly.
+
+| Reader class | Formats |
+|---|---|
+| `ObjReader` | OBJ + MTL |
+| `StLReader` | STL (ASCII and binary) |
+| `PlyReader` | PLY |
+| `StudioReader` | 3DS |
+| `OffReader` | OFF |
+| `LwoReader` | LWO |
+| `ModelImporter` | All of the above (dispatches by extension) |
+
+<Tabs>
+  <Tab title="ModelImporter (recommended)">
+
+```csharp
+using HelixToolkit.Wpf;
+using System.Windows.Media.Media3D;
+
+var importer = new ModelImporter();
+
+// Load runs synchronously; use Dispatcher for UI updates
+Model3DGroup model = importer.Load("models/robot.obj");
+
+// Wrap in a ModelVisual3D and add to the viewport
+var visual = new ModelVisual3D { Content = model };
+helixViewport.Children.Add(visual);
+```
+
+  </Tab>
+  <Tab title="StLReader (direct)">
+
+```csharp
+using HelixToolkit.Wpf;
+using System.Windows.Media.Media3D;
+
+var reader = new StLReader();
+Model3DGroup model = reader.Read("models/part.stl");
+
+var visual = new ModelVisual3D { Content = model };
+helixViewport.Children.Add(visual);
+```
+
+  </Tab>
+</Tabs>
+
+<Note>
+  For large files, call `ModelImporter.LoadAsync` to avoid blocking the UI thread. The async overload accepts a `Dispatcher` parameter and raises the loaded model on the UI thread when complete.
+</Note>
+
+## Exporting scenes
+
+`HelixToolkit.Wpf` ships exporters for multiple formats. All exporters implement `IExporter` and accept a `Viewport3D` or a `Model3D`.
+
+| Exporter class | Output format |
+|---|---|
+| `ObjExporter` | OBJ + MTL |
+| `StlExporter` | STL (binary) |
+| `ColladaExporter` | Collada (`.dae`) |
+| `XamlExporter` | XAML (WPF scene) |
+| `X3DExporter` | X3D |
+| `VrmlExporter` | VRML 2.0 |
+| `BitmapExporter` | PNG / BMP (viewport screenshot) |
+| `KerkytheaExporter` | Kerkythea XML scene |
+| `PovRayExporter` | POV-Ray scene |
+| `RenderManExporter` | RenderMan RIB |
+
+```csharp
+using HelixToolkit.Wpf;
+using System.IO;
+
+// Export the current viewport content to OBJ
+using var stream = File.Create("output/scene.obj");
+var exporter = new ObjExporter();
+exporter.Export(helixViewport.Viewport, stream);
+```
+
+<Tip>
+  Use `BitmapExporter` to capture a high-resolution screenshot of the viewport without saving geometry:
+
+  ```csharp
+  var exporter = new BitmapExporter { Background = Brushes.White };
+  using var stream = File.Create("screenshot.png");
+  exporter.Export(helixViewport, stream);
+  ```
+</Tip>

@@ -1,0 +1,247 @@
+---
+title: "Performance"
+description: Tips for optimizing rendering performance in Helix Toolkit applications.
+---
+
+The SharpDX renderer in Helix Toolkit is built around a deferred scene-graph model. Most optimisations come from reducing the number of draw calls, minimising geometry complexity, and choosing the right rendering strategy for your data.
+
+---
+
+## Instancing with InstancingMeshNode
+
+`InstancingMeshNode` renders thousands of copies of the same mesh in a single draw call using hardware instancing. Each instance has its own transform matrix and optional per-instance parameters.
+
+Use instancing when you need to render many identical objects — particles, foliage, furniture, bolts, etc.
+
+```csharp
+using HelixToolkit.SharpDX.Model.Scene;
+using HelixToolkit.Maths;
+
+// Build the shared geometry once
+var builder = new MeshBuilder();
+builder.AddSphere(Vector3.Zero, radius: 0.1f, thetaDiv: 12, phiDiv: 12);
+
+var node = new InstancingMeshNode
+{
+    Geometry = builder.ToMesh(),
+    Material = new PhongMaterialCore { DiffuseColor = Color.SteelBlue },
+};
+
+// Generate instance transforms
+var instances = new Matrix[10_000];
+var rng = new Random(42);
+
+for (int i = 0; i < instances.Length; i++)
+{
+    instances[i] = Matrix.Translation(
+        (float)(rng.NextDouble() - 0.5) * 100f,
+        (float)(rng.NextDouble() - 0.5) * 100f,
+        (float)(rng.NextDouble() - 0.5) * 100f);
+}
+
+node.Instances = instances;
+
+// Optional: assign a GUID per instance for hit-testing
+node.InstanceIdentifiers = Enumerable.Range(0, instances.Length)
+    .Select(_ => Guid.NewGuid()).ToList();
+
+// Optional: per-instance colour/emission via InstanceParamArray
+node.InstanceParamArray = instances.Select(_ => new InstanceParameter
+{
+    DiffuseColor = Color4.White,
+    EmissiveColor = Color4.Black,
+}).ToList();
+
+viewport.Items.Add(node);
+```
+
+### Hit-testing with instancing
+
+`InstancingMeshNode` supports hit-testing via an internal octree. Enable it by assigning an `OctreeManager`:
+
+```csharp
+node.OctreeManager = new StaticOctreeManager();
+```
+
+When a hit is detected, `HitTestResult.Tag` contains the matching `InstanceIdentifiers` entry (if set) or the raw instance index.
+
+<Tip>
+  Updating `Instances` replaces the entire GPU buffer. For frequent updates, batch changes and assign once per frame rather than per-instance.
+</Tip>
+
+---
+
+## Batched rendering with BatchedMeshNode
+
+`BatchedMeshNode` merges multiple distinct meshes (each with its own material) into a single GPU buffer. Unlike instancing, the meshes can have different geometry and different materials — but the entire batch is rendered in one draw call.
+
+This is optimal for static scenes with many small, unique objects (e.g. a city block, mechanical assembly, or game level).
+
+```csharp
+using HelixToolkit.SharpDX.Model.Scene;
+using HelixToolkit.SharpDX.Core;
+
+// Prepare several different geometries
+var boxBuilder = new MeshBuilder();
+boxBuilder.AddBox(Vector3.Zero, 1f, 1f, 1f);
+
+var sphereBuilder = new MeshBuilder();
+sphereBuilder.AddSphere(Vector3.Zero, 0.5f);
+
+// Define per-geometry configs (geometry + transform)
+var configs = new[]
+{
+    new BatchedMeshGeometryConfig(boxBuilder.ToMesh(),
+        Matrix.Translation(-2f, 0f, 0f), materialIndex: 0),
+    new BatchedMeshGeometryConfig(sphereBuilder.ToMesh(),
+        Matrix.Translation(2f, 0f, 0f),  materialIndex: 1),
+};
+
+// Per-material array (must be PhongMaterialCore)
+var materials = new[]
+{
+    new PhongMaterialCore { DiffuseColor = Color.Tomato },
+    new PhongMaterialCore { DiffuseColor = Color.CornflowerBlue },
+};
+
+var batchNode = new BatchedMeshNode
+{
+    Geometries = configs,
+    Materials = materials,
+};
+
+viewport.Items.Add(batchNode);
+```
+
+<Note>
+  `BatchedMeshNode` only supports `PhongMaterialCore` per-geometry materials. Shared textures can be bound via the node-level `Material` property. PBR and other material types are not supported in the batched path.
+</Note>
+
+---
+
+## Instancing vs. batching — when to use which
+
+| Scenario | Recommended approach |
+|---|---|
+| Thousands of identical meshes | `InstancingMeshNode` |
+| Many unique static meshes, mixed materials | `BatchedMeshNode` |
+| Few large meshes | Neither — render as individual nodes |
+| Dynamic geometry that changes every frame | Individual `MeshNode`; avoid rebuilding GPU buffers |
+
+---
+
+## Frustum culling
+
+The SharpDX renderer performs frustum culling automatically for every `SceneNode`. Nodes whose bounding box does not intersect the camera frustum are skipped without issuing a draw call.
+
+No configuration is required. To get accurate culling, ensure `Geometry.Bound` is valid — it is computed automatically when using `MeshBuilder.ToMesh()` or loading via the Assimp importer.
+
+For `InstancingMeshNode` with an `OctreeManager` attached, culling is additionally accelerated by the octree — only the octree cells that intersect the frustum are tested.
+
+---
+
+## Anti-aliasing trade-offs
+
+<Tabs>
+  <Tab title="MSAA">
+    Multi-sample anti-aliasing (MSAA) is resolved by the GPU during rasterisation. It produces high-quality results for geometry edges at the cost of increased render-target memory and fill rate.
+
+    ```csharp
+    // Set on the viewport before attaching to the visual tree
+    viewport.MSAA = MSAALevel.Four;   // 1×, 2×, 4×, 8×
+    ```
+
+    **Cost:** Memory scales with sample count. 4× MSAA uses 4× the render-target storage. Particularly expensive on large viewports or with HDR targets.
+  </Tab>
+  <Tab title="FXAA">
+    Fast approximate anti-aliasing (FXAA) is a screen-space post-process filter. It is cheaper than MSAA but introduces slight blur on fine geometry.
+
+    ```csharp
+    viewport.FXAALevel = FXAALevel.High;   // None, Low, Medium, High, Ultra
+    ```
+
+    **Cost:** One additional full-screen pass. Significantly lighter than 4× or 8× MSAA.
+
+    **Limitation:** FXAA requires Feature Level 11. It is silently disabled on Feature Level 10 hardware.
+  </Tab>
+</Tabs>
+
+<Warning>
+  Do not enable both MSAA and FXAA simultaneously. MSAA should be preferred for static viewports; FXAA is better suited for real-time applications targeting mid-range hardware.
+</Warning>
+
+---
+
+## Order-independent transparency (OIT)
+
+Helix Toolkit implements OIT using a weighted blended approach. OIT correctly composites transparent objects regardless of draw order, eliminating the sorting artefacts that occur with standard alpha blending.
+
+```csharp
+viewport.EnableOIT = true;
+```
+
+**Cost:** OIT requires two additional render passes and extra render-target storage. On scenes with little or no transparency, disable OIT to recover the fill-rate budget.
+
+**Limitation:** OIT requires Feature Level 11. It falls back silently on Feature Level 10 devices.
+
+---
+
+## Feature Level 10 limitations
+
+When the device is operating at Direct3D Feature Level 10 (common on older integrated GPUs), the following features are unavailable:
+
+| Feature | Status on FL10 |
+|---|---|
+| FXAA | Disabled (silently) |
+| Order-independent transparency | Disabled (silently) |
+| Particles | Not supported |
+| Tessellation / hull shader | Not supported |
+| Post-processing effects (bloom, X-ray, outline) | Not supported |
+| Geometry shaders (some effects) | Limited support |
+
+<Warning>
+  Always test your application on Feature Level 10 hardware if you need to support older GPUs. Effects that rely on compute shaders or unordered-access views will be silently skipped, which can cause unexpected visual differences.
+</Warning>
+
+---
+
+## Geometry best practices
+
+<CardGroup cols={2}>
+  <Card title="Minimise vertex count">
+    Use the `thetaDiv` / `phiDiv` parameters on primitives to match visual requirements. A sphere with `thetaDiv=16` is visually adequate for background objects and costs 75% fewer triangles than `thetaDiv=32`.
+  </Card>
+  <Card title="Share vertices">
+    `MeshBuilder` deduplicates vertices when multiple primitives share the same position — but only within a single builder instance. Combining related geometry into one `MeshBuilder` reduces the index buffer size.
+  </Card>
+  <Card title="Use index buffers">
+    Always build meshes through `MeshBuilder.ToMesh()` rather than raw vertex lists. The resulting `MeshGeometry3D` uses indexed triangles, which reduces GPU memory bandwidth.
+  </Card>
+  <Card title="Pre-size collections">
+    For programmatic meshes with a known vertex count, set collection capacity before calling `Add*` methods to avoid repeated allocations:
+
+    ```csharp
+    var builder = new MeshBuilder();
+    builder.Positions = new Vector3Collection(expectedCount);
+    ```
+  </Card>
+  <Card title="Avoid per-frame MeshBuilder">
+    Rebuilding a `MeshBuilder` every frame to animate geometry is expensive. Use morph targets or bone skinning for animated meshes, or update only the changed vertex data in-place.
+  </Card>
+  <Card title="Detach before bulk edits">
+    When modifying a mesh that is already in the scene graph (e.g. deformation), detach the node, apply all vertex changes, then re-attach. This prevents per-vertex change notifications from triggering repeated GPU uploads.
+  </Card>
+</CardGroup>
+
+---
+
+## Quick reference checklist
+
+- Use `InstancingMeshNode` for repeated identical geometry (saves N-1 draw calls).
+- Use `BatchedMeshNode` for static scenes with many unique small meshes.
+- Keep `thetaDiv` / `phiDiv` at the lowest value that looks acceptable at the target viewing distance.
+- Disable OIT (`viewport.EnableOIT = false`) when the scene has no transparent objects.
+- Prefer FXAA over high MSAA levels on memory-constrained devices.
+- Avoid rebuilding `MeshGeometry3D` every frame; use skeletal animation or morph targets instead.
+- Do not set `MSAA` and `FXAALevel` at the same time.
+- On Feature Level 10 targets, avoid post-effects and particles entirely.

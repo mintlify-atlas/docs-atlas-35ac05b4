@@ -1,0 +1,294 @@
+---
+title: "Materials Reference"
+description: Complete reference for all material types in HelixToolkit.SharpDX.
+---
+
+All material types inherit from `MaterialCore` in the `HelixToolkit.SharpDX.Model` namespace. Assign a material instance to a geometry node's `Material` property. Material instances are ref-counted and can be shared across multiple nodes.
+
+<Tip>
+Material properties are observable. Changing a property on a shared `MaterialCore` instance automatically updates all nodes that reference it — no manual invalidation required.
+</Tip>
+
+---
+
+## PhongMaterialCore
+
+Classic Blinn-Phong shading model. Suitable for most opaque and semi-transparent surfaces.
+
+```csharp
+var material = new PhongMaterialCore
+{
+    DiffuseColor = Color4.White,
+    SpecularColor = Color4.Gray,
+    SpecularShininess = 30f,
+    DiffuseMap = TextureModel.Create("albedo.png"),
+    NormalMap  = TextureModel.Create("normal.png"),
+};
+meshNode.Material = material;
+```
+
+### Color properties
+
+<ParamField path="AmbientColor" type="Color4" default="DarkGray">
+  Ambient colour term. Multiplied by the scene ambient light. Default: `Color.DarkGray`.
+</ParamField>
+
+<ParamField path="DiffuseColor" type="Color4" default="White">
+  Base diffuse (albedo) colour. Modulates the diffuse texture when one is present. Default: `Color.White`.
+</ParamField>
+
+<ParamField path="SpecularColor" type="Color4" default="Gray">
+  Specular highlight colour. Default: `Color.Gray`.
+</ParamField>
+
+<ParamField path="EmissiveColor" type="Color4" default="Black">
+  Self-emitted colour, added to the final result independently of lighting. Default: `Color.Black`.
+</ParamField>
+
+<ParamField path="ReflectiveColor" type="Color4" default="Black">
+  Reflective colour used when an environment map is bound. Default: `Color.Black`.
+</ParamField>
+
+<ParamField path="SpecularShininess" type="float" default="1">
+  Phong shininess exponent. Higher values produce smaller, sharper specular highlights.
+</ParamField>
+
+### Texture maps
+
+<ParamField path="DiffuseMap" type="TextureModel">
+  Diffuse/albedo texture. RGB channels modulate `DiffuseColor`.
+</ParamField>
+
+<ParamField path="DiffuseAlphaMap" type="TextureModel">
+  Separate alpha mask texture. The alpha channel controls per-pixel transparency.
+</ParamField>
+
+<ParamField path="NormalMap" type="TextureModel">
+  Tangent-space normal map. Perturbs the surface normal for fine surface detail.
+</ParamField>
+
+<ParamField path="SpecularColorMap" type="TextureModel">
+  Per-pixel specular colour override. RGB channels replace `SpecularColor` where bound.
+</ParamField>
+
+<ParamField path="EmissiveMap" type="TextureModel">
+  Emissive texture. RGB channels are added to the output after lighting.
+</ParamField>
+
+<ParamField path="DisplacementMap" type="TextureModel">
+  Displacement/height map used with tessellation shaders to offset vertices along the normal.
+</ParamField>
+
+<ParamField path="DisplacementMapScaleMask" type="Vector4">
+  Per-channel scale mask applied to the displacement map sample before vertex displacement.
+</ParamField>
+
+### Render flags
+
+<ParamField path="RenderDiffuseMap" type="bool" default="true">
+  Enable or disable sampling of `DiffuseMap`.
+</ParamField>
+
+<ParamField path="RenderNormalMap" type="bool" default="true">
+  Enable or disable sampling of `NormalMap`.
+</ParamField>
+
+<ParamField path="RenderSpecularColorMap" type="bool" default="true">
+  Enable or disable sampling of `SpecularColorMap`.
+</ParamField>
+
+<ParamField path="RenderEmissiveMap" type="bool" default="true">
+  Enable or disable sampling of `EmissiveMap`.
+</ParamField>
+
+<ParamField path="RenderDisplacementMap" type="bool" default="true">
+  Enable or disable vertex displacement from `DisplacementMap`. Has no effect without a tessellation shader.
+</ParamField>
+
+<ParamField path="RenderShadowMap" type="bool" default="false">
+  Enable shadow map reception. Requires a `ShadowMapNode` in the scene.
+</ParamField>
+
+<ParamField path="RenderEnvironmentMap" type="bool" default="false">
+  Enable cube-map reflections. Requires an `EnvironmentMapNode` in the scene.
+</ParamField>
+
+<ParamField path="EnableAutoTangent" type="bool" default="false">
+  Automatically compute tangent vectors per frame when no tangents are present in the mesh. Incurs a GPU cost.
+</ParamField>
+
+---
+
+## PBRMaterialCore
+
+Physically-based rendering material using a metallic/roughness workflow, compatible with glTF 2.0 assets.
+
+```csharp
+var material = new PBRMaterialCore
+{
+    AlbedoColor     = Color4.White,
+    MetallicFactor  = 0.0f,
+    RoughnessFactor = 0.5f,
+    AlbedoMap       = TextureModel.Create("albedo.png"),
+    NormalMap       = TextureModel.Create("normal.png"),
+};
+meshNode.Material = material;
+```
+
+### Color and factor properties
+
+<ParamField path="AlbedoColor" type="Color4" default="White">
+  Base colour (albedo). Modulates `AlbedoMap` when present. Default: `Color.White`.
+</ParamField>
+
+<ParamField path="EmissiveColor" type="Color4" default="Black">
+  Emissive colour. Added to the final pixel colour independently of lighting.
+</ParamField>
+
+<ParamField path="MetallicFactor" type="float" default="0">
+  Metallic intensity in the range [0, 1]. When an RMA map is bound, the per-pixel value is `MetallicFactor × RMA.B`.
+</ParamField>
+
+<ParamField path="RoughnessFactor" type="float" default="0">
+  Surface roughness in the range [0, 1]. When an RMA map is bound, the per-pixel value is `RoughnessFactor × RMA.G`.
+</ParamField>
+
+<ParamField path="AmbientOcclusionFactor" type="float" default="1">
+  Ambient occlusion multiplier. When an RMA map is bound, the per-pixel value is `AmbientOcclusionFactor × RMA.R`.
+</ParamField>
+
+<ParamField path="ReflectanceFactor" type="float" default="0">
+  Fresnel reflectance at normal incidence (F0 for dielectrics).
+</ParamField>
+
+<ParamField path="ClearCoatStrength" type="float" default="0">
+  Strength of the clear-coat layer [0, 1]. A value above 0 adds a secondary specular lobe.
+</ParamField>
+
+<ParamField path="ClearCoatRoughness" type="float" default="0">
+  Roughness of the clear-coat layer [0, 1].
+</ParamField>
+
+### Texture maps
+
+<ParamField path="AlbedoMap" type="TextureModel">
+  Base colour (albedo) texture. RGB channels modulate `AlbedoColor`.
+</ParamField>
+
+<ParamField path="EmissiveMap" type="TextureModel">
+  Emissive texture. RGB channels are added to the output after lighting.
+</ParamField>
+
+<ParamField path="NormalMap" type="TextureModel">
+  Tangent-space normal map.
+</ParamField>
+
+<ParamField path="DisplacementMap" type="TextureModel">
+  Height/displacement map for tessellation-based displacement.
+</ParamField>
+
+<ParamField path="IrradianceMap" type="TextureModel">
+  Pre-convolved irradiance cube map for diffuse image-based lighting (IBL).
+</ParamField>
+
+<ParamField path="RoughnessMetallicMap" type="TextureModel">
+  Combined RMA texture: R = ambient occlusion, G = roughness, B = metallic.
+</ParamField>
+
+<ParamField path="AmbientOcculsionMap" type="TextureModel">
+  Separate ambient occlusion texture. Note: the property name contains a spelling variation from the source (`Occulsion`). Can be assigned the same texture as `RoughnessMetallicMap` when a combined RMA map is used.
+</ParamField>
+
+### Render flags
+
+<ParamField path="RenderAlbedoMap" type="bool" default="true">
+  Enable or disable sampling of `AlbedoMap`.
+</ParamField>
+
+<ParamField path="RenderNormalMap" type="bool" default="true">
+  Enable or disable sampling of `NormalMap`.
+</ParamField>
+
+<ParamField path="RenderRoughnessMetallicMap" type="bool" default="true">
+  Enable or disable sampling of the RMA map.
+</ParamField>
+
+<ParamField path="RenderAmbientOcclusionMap" type="bool" default="true">
+  Enable or disable the ambient occlusion component from the RMA map.
+</ParamField>
+
+<ParamField path="RenderDisplacementMap" type="bool" default="true">
+  Enable or disable displacement mapping.
+</ParamField>
+
+<ParamField path="RenderEmissiveMap" type="bool" default="true">
+  Enable or disable sampling of `EmissiveMap`.
+</ParamField>
+
+<ParamField path="RenderIrradianceMap" type="bool" default="true">
+  Enable or disable diffuse IBL from `IrradianceMap`.
+</ParamField>
+
+<ParamField path="RenderShadowMap" type="bool" default="false">
+  Enable shadow map reception.
+</ParamField>
+
+<ParamField path="RenderEnvironmentMap" type="bool" default="false">
+  Enable specular IBL using the scene environment cube map.
+</ParamField>
+
+<ParamField path="EnableAutoTangent" type="bool" default="false">
+  Automatically generate tangent vectors when missing from the mesh.
+</ParamField>
+
+---
+
+## Other material types
+
+### LineMaterialCore
+
+Used with `LineNode`. Renders line segments with a fixed screen-space thickness.
+
+| Property | Type | Description |
+|---|---|---|
+| `Color` | `Color4` | Line colour (RGBA). |
+| `Thickness` | `float` | Screen-space line width in pixels. |
+| `Smoothness` | `float` | Anti-aliasing softness [0, 1]. |
+| `EnableDistanceFading` | `bool` | Fade lines toward transparent as distance increases. |
+
+### PointMaterialCore
+
+Used with `PointNode`. Renders point sprites.
+
+| Property | Type | Description |
+|---|---|---|
+| `Color` | `Color4` | Point colour (RGBA). |
+| `Size` | `Size2F` | Screen-space point sprite size in pixels (width × height). |
+| `Figure` | `PointFigure` | Sprite shape: `Ellipse`, `Rectangle`, or `Cross`. |
+| `FigureRatio` | `float` | Aspect ratio for the chosen sprite figure. |
+
+### BillboardMaterialCore
+
+Used with `BillboardNode`. Supports a texture atlas for sprite animation.
+
+| Property | Type | Description |
+|---|---|---|
+| `Texture` | `TextureModel` | Texture (or texture atlas) applied to each billboard quad. |
+| `SamplerDescription` | `SamplerStateDescription` | GPU sampler used when sampling `Texture`. |
+| `FixedSize` | `bool` | When `true`, billboards maintain a constant screen size regardless of camera distance. |
+
+### ColorMaterialCore
+
+Renders vertex colours stored directly in the mesh's `Color` channel. No lighting calculation is performed.
+
+| Property | Type | Description |
+|---|---|---|
+| *(none beyond base)* | — | Reads colour from `MeshGeometry3D.Colors`. |
+
+### NormalMaterialCore
+
+Debug material that visualises the interpolated surface normal as an RGB colour. Ignores lights.
+
+| Property | Type | Description |
+|---|---|---|
+| *(none beyond base)* | — | Maps normal XYZ → RGB for visual debugging. |

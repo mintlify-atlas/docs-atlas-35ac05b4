@@ -1,0 +1,103 @@
+---
+title: "FAQ"
+description: "Frequently asked questions about Helix Toolkit."
+---
+
+<AccordionGroup>
+
+<Accordion title="What coordinate system does Helix Toolkit use?">
+Helix Toolkit uses a **right-handed Cartesian coordinate system** with **row-major matrices** by default.
+
+If you need left-handed coordinates (e.g. to match DirectX conventions), set `Camera.CreateLeftHandedSystem = true`. When doing so, you must also manually correct triangle winding order or set `IsFrontCounterClockwise` in the raster state description when using SharpDX directly.
+</Accordion>
+
+<Accordion title="What is the difference between v2 and v3?">
+**v3** (current) migrates the math library from SharpDX's math types to `System.Numerics` via the new `HelixToolkit.Maths` package. This removes the SharpDX runtime dependency for core math types and aligns with the modern .NET ecosystem.
+
+**v2** is in maintenance mode — it only receives critical bug fixes. New features are developed exclusively in v3.
+
+If you are starting a new project, use v3. If you are upgrading from v2, replace `SharpDX.Mathematics` type references with `HelixToolkit.Maths` equivalents.
+</Accordion>
+
+<Accordion title="Which features require DirectX Feature Level 11+?">
+The following features are **not available** on Feature Level 10 graphics cards:
+
+- FXAA (Fast Approximate Anti-Aliasing)
+- Order-Independent Transparent Rendering (OIT)
+- Particle system (`ParticleStormNode`)
+- Tessellation
+
+On Feature Level 10 hardware, MSAA anti-aliasing is still available and standard opaque rendering works normally.
+</Accordion>
+
+<Accordion title="Does Helix Toolkit support Linux or macOS?">
+The DirectX 11 based packages (`HelixToolkit.SharpDX`, `HelixToolkit.Wpf.SharpDX`, `HelixToolkit.WinUI.SharpDX`, `HelixToolkit.Avalonia.SharpDX`) are **Windows-only** because they depend on DirectX 11.
+
+`HelixToolkit`, `HelixToolkit.Maths`, and `HelixToolkit.Geometry` are cross-platform and run on any .NET 6+ target. `HelixToolkit.Wpf` requires WPF, which is Windows-only.
+
+There is no Vulkan or Metal backend at this time.
+</Accordion>
+
+<Accordion title="Can I use Helix Toolkit with .NET MAUI?">
+No — Helix Toolkit targets WPF, WinUI 3, and Avalonia. There is no .NET MAUI package. If you need 3D in MAUI, consider using a native platform renderer or a WebView-based approach.
+</Accordion>
+
+<Accordion title="How do I properly dispose resources?">
+Always dispose `DefaultEffectsManager` when your window or view closes to release DirectX resources:
+
+```csharp
+// In your ViewModel, implement IDisposable
+public void Dispose()
+{
+    EffectsManager?.Dispose();
+}
+```
+
+In WPF, hook into `Window.Closed` or use a behavior. In WinUI, hook into `Window.Closed`. In Avalonia, hook into `Window.Closing`.
+
+Failing to dispose can cause memory leaks and GPU resource exhaustion, especially when opening and closing 3D views repeatedly.
+</Accordion>
+
+<Accordion title="Where are the example projects?">
+Example projects live in the `Source/Examples/` directory of the repository, organized by platform:
+
+- `Source/Examples/Wpf/` — WPF Media3D examples
+- `Source/Examples/Wpf.SharpDX/` — WPF + DirectX 11 examples
+- `Source/Examples/WinUI.SharpDX/` — WinUI 3 examples
+- `Source/Examples/Avalonia.SharpDX/` — Avalonia examples
+
+You must **download the full source code** to run the examples — they are not included in the NuGet packages.
+Clone the repository: `git clone https://github.com/helix-toolkit/helix-toolkit.git`
+</Accordion>
+
+<Accordion title="How do I report a bug?">
+Use the GitHub issue tracker at [github.com/helix-toolkit/helix-toolkit/issues](https://github.com/helix-toolkit/helix-toolkit/issues) and include:
+
+- **Version**: e.g. `3.1.2`
+- **Package**: e.g. `HelixToolkit.Wpf.SharpDX`
+- **Issue**: Description of what goes wrong
+- **Reproduce Steps**: Minimal steps to reproduce
+- **Sample Code**: Minimal code that demonstrates the problem
+</Accordion>
+
+<Accordion title="How do I enable MSAA anti-aliasing?">
+Set `MSAA` on `Viewport3DX` in XAML:
+
+```xml
+<hx:Viewport3DX MSAA="Four" ... />
+```
+
+Valid values: `Disable`, `Two`, `Four`, `Eight`. Higher values improve edge quality but reduce performance. For a lighter alternative, use FXAA (requires Feature Level 11+):
+
+```xml
+<hx:Viewport3DX EnableFXAA="True" ... />
+```
+</Accordion>
+
+<Accordion title="Can I use Helix Toolkit with MVVM frameworks like Prism or CommunityToolkit.Mvvm?">
+Yes. `Viewport3DX` exposes an `ItemsSource` property that binds to an `ObservableElement3DCollection`. Your view model simply adds or removes `Element3D`-derived objects and the viewport updates automatically.
+
+`DefaultEffectsManager` should be created in your view model and bound to `Viewport3DX.EffectsManager`. This keeps all rendering state in the view model and makes the view purely declarative.
+</Accordion>
+
+</AccordionGroup>

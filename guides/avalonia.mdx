@@ -1,0 +1,208 @@
+---
+title: "Avalonia"
+description: "Using HelixToolkit.Avalonia.SharpDX for DirectX 11 rendering in Avalonia applications."
+---
+
+`HelixToolkit.Avalonia.SharpDX` integrates the Helix Toolkit DirectX 11 engine with [Avalonia UI](https://avaloniaui.net/). The package exposes a `Viewport3DX` control — built on `TemplatedControl` — and uses a custom D3D11 swap chain that writes DirectX frames into Avalonia's compositor surface. The core rendering API (`MeshBuilder`, materials, scene nodes, `DefaultEffectsManager`) is shared with the WPF and WinUI packages.
+
+<Warning>
+  The DirectX 11 backend requires Windows. Avalonia itself is cross-platform, but `HelixToolkit.Avalonia.SharpDX` does not provide a Metal or Vulkan backend, so 3D rendering is Windows-only. Non-Windows targets will fail to initialize `DefaultEffectsManager` at runtime.
+</Warning>
+
+## Installation
+
+<CodeGroup>
+
+```bash dotnet CLI
+dotnet add package HelixToolkit.Avalonia.SharpDX
+```
+
+```powershell Package Manager Console
+Install-Package HelixToolkit.Avalonia.SharpDX
+```
+
+</CodeGroup>
+
+<Note>
+  Requires .NET 6 or later and Avalonia 11. The package pulls in `HelixToolkit.SharpDX`, `HelixToolkit.Geometry`, `HelixToolkit.Maths`, and `HelixToolkit` automatically.
+</Note>
+
+## Key differences from HelixToolkit.Wpf.SharpDX
+
+| | `HelixToolkit.Wpf.SharpDX` | `HelixToolkit.Avalonia.SharpDX` |
+|---|---|---|
+| XAML namespace | `http://helix-toolkit.org/wpf/SharpDX` | `using:HelixToolkit.Avalonia.SharpDX` |
+| Base control type | `System.Windows.Controls.Control` | `Avalonia.Controls.Primitives.TemplatedControl` |
+| Swap chain | WPF D3DImage interop | `D3D11Swapchain` / `D3D11SwapchainImage` |
+| Render host | `IRenderHost` (same interface) | `D3DRenderHost` |
+| Camera types | `System.Windows.Media.Media3D` cameras | `HelixToolkit.SharpDX.Cameras` types |
+| Design-mode check | `DesignerProperties` | `Avalonia.Controls.Design.IsDesignMode` |
+| Mouse handlers | `Controls/MouseHandlers/` | `Controls/MouseHandlers/` (Avalonia input events) |
+| Lifecycle | `Window.Closed` | `Window.Closing` or `IDisposable` on ViewModel |
+
+The `Controls/` directory includes `Viewport3DX.cs`, `ViewportCommands.cs`, `ViewportPartNames.cs`, `CameraController.cs`, `D3D11Swapchain.cs`, `D3D11SwapchainImage.cs`, `D3DRenderHost.cs`, `IRenderCanvas.cs`, `RenderUtil.cs`, and `VisualWrapper.cs` — several of which are specific to the Avalonia swap chain integration and have no equivalent in the WPF package.
+
+## Basic setup
+
+<Steps>
+
+<Step title="Configure Avalonia to use the package">
+
+Register the Helix Toolkit styles in your `App.axaml` so Avalonia can resolve the `Viewport3DX` control template.
+
+```xml App.axaml
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="MyApp.App">
+    <Application.Styles>
+        <FluentTheme />
+        <StyleInclude Source="avares://HelixToolkit.Avalonia.SharpDX/Themes/Generic.axaml" />
+    </Application.Styles>
+</Application>
+```
+
+</Step>
+
+<Step title="Add Viewport3DX to a Window">
+
+Avalonia XAML uses the `using:` namespace syntax. Place `Viewport3DX` inside your layout and bind `EffectsManager` and `Camera`.
+
+```xml MainWindow.axaml
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:hx="using:HelixToolkit.Avalonia.SharpDX"
+        x:Class="MyApp.MainWindow"
+        Title="My 3D App" Width="900" Height="600">
+
+    <Grid>
+        <hx:Viewport3DX
+            EffectsManager="{Binding EffectsManager}"
+            Camera="{Binding Camera}"
+            ShowCoordinateSystem="True"
+            Background="Black">
+
+            <hx:AmbientLight3D Color="#404040" />
+            <hx:DirectionalLight3D
+                Direction="{Binding Camera.LookDirection}"
+                Color="White" />
+
+            <hx:MeshGeometryModel3D
+                Geometry="{Binding BoxGeometry}"
+                Material="{Binding BoxMaterial}" />
+
+        </hx:Viewport3DX>
+    </Grid>
+</Window>
+```
+
+</Step>
+
+<Step title="Build the view model">
+
+```csharp MainViewModel.cs
+using HelixToolkit.Geometry;
+using HelixToolkit.Maths;
+using HelixToolkit.SharpDX;
+using HelixToolkit.Avalonia.SharpDX;
+using System.ComponentModel;
+using System.Numerics;
+using MeshGeometry3D = HelixToolkit.SharpDX.MeshGeometry3D;
+
+public class MainViewModel : INotifyPropertyChanged, IDisposable
+{
+    public IEffectsManager EffectsManager { get; }
+    public Camera Camera { get; }
+    public MeshGeometry3D BoxGeometry { get; }
+    public PhongMaterial BoxMaterial { get; }
+
+    public MainViewModel()
+    {
+        EffectsManager = new DefaultEffectsManager();
+
+        Camera = new PerspectiveCamera
+        {
+            Position          = new Vector3(3, 3, 5),
+            LookDirection     = new Vector3(-3, -3, -5),
+            UpDirection       = new Vector3(0, 1, 0),
+            NearPlaneDistance = 0.5f,
+            FarPlaneDistance  = 150f
+        };
+
+        var builder = new MeshBuilder();
+        builder.AddBox(new Vector3(0, 0, 0), 1f, 1f, 1f, BoxFaces.All);
+        BoxGeometry = builder.ToMeshGeometry3D();
+
+        BoxMaterial = PhongMaterials.Blue;
+    }
+
+    public void Dispose() => EffectsManager?.Dispose();
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+}
+```
+
+</Step>
+
+<Step title="Wire up the DataContext and dispose on close">
+
+```csharp MainWindow.axaml.cs
+using Avalonia.Controls;
+
+public partial class MainWindow : Window
+{
+    private readonly MainViewModel _viewModel = new();
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        DataContext = _viewModel;
+        Closing += (_, _) => _viewModel.Dispose();
+    }
+}
+```
+
+<Warning>
+  Dispose `EffectsManager` in the `Window.Closing` handler (or implement `IDisposable` on your view model). The Avalonia `Closing` event fires while the window is still alive, ensuring the DirectX device is released cleanly before the process exits.
+</Warning>
+
+</Step>
+
+</Steps>
+
+## ItemsSource binding for dynamic scenes
+
+```xml MainWindow.axaml
+<hx:Viewport3DX
+    EffectsManager="{Binding EffectsManager}"
+    Camera="{Binding Camera}"
+    ItemsSource="{Binding SceneItems}" />
+```
+
+```csharp MainViewModel.cs
+using HelixToolkit.SharpDX;
+using System.Collections.ObjectModel;
+
+public ObservableCollection<Element3D> SceneItems { get; } = new();
+
+public void AddMesh(MeshGeometry3D geometry, Material material)
+{
+    SceneItems.Add(new MeshGeometryModel3D
+    {
+        Geometry = geometry,
+        Material = material
+    });
+}
+```
+
+## Cross-platform considerations
+
+<Note>
+  If your Avalonia application targets multiple platforms, guard `DefaultEffectsManager` initialization behind a platform check so non-Windows builds do not attempt to load DirectX:
+
+  ```csharp
+  if (OperatingSystem.IsWindows())
+      EffectsManager = new DefaultEffectsManager();
+  ```
+
+  On non-Windows platforms you can render 2D overlays and UI normally; only the `Viewport3DX` 3D content will be unavailable.
+</Note>

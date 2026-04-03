@@ -1,0 +1,73 @@
+---
+title: "Introduction"
+description: "Helix Toolkit is a collection of 3D components and scene graph libraries for .NET, supporting WPF, WinUI, and Avalonia with a DirectX 11 engine."
+---
+
+Helix Toolkit is an open-source .NET library for building 3D applications. It provides everything you need to add interactive 3D visualizations to your desktop application — from a high-performance DirectX 11 rendering engine to geometry builders, material systems, animation, and model importers.
+
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Install Helix Toolkit and render your first 3D scene in minutes
+  </Card>
+  <Card title="NuGet Packages" icon="box" href="/packages">
+    Choose the right package for your platform (WPF, WinUI, Avalonia)
+  </Card>
+  <Card title="Core Concepts" icon="cube" href="/concepts/scene-graph">
+    Understand the scene graph, cameras, lighting, and materials
+  </Card>
+  <Card title="Platform Guides" icon="window" href="/guides/wpf-sharpdx">
+    Step-by-step guides for WPF, WinUI, and Avalonia integration
+  </Card>
+</CardGroup>
+
+## What is Helix Toolkit?
+
+Helix Toolkit is organized as a layered set of NuGet packages. At the base are shared math and geometry utilities, and on top sits a custom DirectX 11 (SharpDX) scene graph engine that integrates with your XAML UI framework of choice.
+
+```
+HelixToolkit (core utilities)
+  └── HelixToolkit.Maths (vectors, matrices, bounding volumes)
+        └── HelixToolkit.Geometry (mesh builder, geometry types)
+              ├── HelixToolkit.Wpf (WPF 3D via Media3D namespace)
+              └── HelixToolkit.SharpDX (DirectX 11 engine)
+                    ├── HelixToolkit.Wpf.SharpDX
+                    ├── HelixToolkit.WinUI.SharpDX
+                    ├── HelixToolkit.Avalonia.SharpDX
+                    └── HelixToolkit.SharpDX.Assimp (model import/export)
+```
+
+## Key features
+
+<CardGroup cols={2}>
+  <Card title="DirectX 11 engine" icon="microchip">
+    High-performance rendering with SharpDX, supporting PBR materials, instancing, and order-independent transparency
+  </Card>
+  <Card title="XAML/MVVM compatible" icon="code">
+    Full data-binding support. Scene nodes map directly to XAML elements and work with any MVVM framework
+  </Card>
+  <Card title="Geometry builder" icon="shapes">
+    Parametric mesh generation for spheres, boxes, tubes, arrows, cones, and dozens of other primitives
+  </Card>
+  <Card title="Model import/export" icon="file-import">
+    Load FBX, OBJ, GLTF, STL, PLY, and more via Assimp integration. Export to OBJ, STL, Collada, and others
+  </Card>
+  <Card title="Animations" icon="film">
+    Skeletal animation with bone skinning, morph targets, and keyframe-based node animations
+  </Card>
+  <Card title="Post-processing effects" icon="sparkles">
+    Bloom, X-ray, mesh outline, SSAO, and border highlight effects with minimal setup
+  </Card>
+</CardGroup>
+
+## Platform support
+
+| Platform | Package | Rendering |
+|---|---|---|
+| WPF (.NET 6+) | `HelixToolkit.Wpf.SharpDX` | DirectX 11 |
+| WPF (.NET 6+) | `HelixToolkit.Wpf` | WPF Media3D |
+| WinUI 3 | `HelixToolkit.WinUI.SharpDX` | DirectX 11 |
+| Avalonia | `HelixToolkit.Avalonia.SharpDX` | DirectX 11 |
+
+<Note>
+  Helix Toolkit v3 is the current major version. v2 is in maintenance mode and only receives critical bug fixes.
+</Note>

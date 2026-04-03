@@ -1,0 +1,260 @@
+---
+title: "Animations"
+description: Skeletal animation, morph targets, and node animations in Helix Toolkit.
+---
+
+Helix Toolkit supports three animation types, all represented by the `Animation` class in `HelixToolkit.SharpDX.Animations`. Animations are typically loaded from a file via the Assimp importer, but can also be constructed programmatically.
+
+---
+
+## Animation types
+
+The `AnimationType` enum identifies which data the animation contains:
+
+| Value | Description |
+|---|---|
+| `AnimationType.Keyframe` | Skeletal (bone-skinning) animation driven by `Keyframe` data |
+| `AnimationType.Node` | Per-node transform animation via `NodeAnimation` keyframes |
+| `AnimationType.MorphTarget` | Blend-shape / morph-target animation |
+
+### Animation class
+
+```csharp
+namespace HelixToolkit.SharpDX.Animations;
+
+public class Animation
+{
+    public Guid GUID { get; set; }
+    public AnimationType AnimationType { get; set; }
+    public string Name { get; set; }
+    public float StartTime { get; set; }
+    public float EndTime { get; set; }
+
+    // Bone keyframes (used by AnimationType.Keyframe)
+    public List<Keyframe> Keyframes { get; set; }
+
+    // Per-node transform tracks (used by AnimationType.Node)
+    public List<NodeAnimation> NodeAnimationCollection { get; set; }
+
+    // Morph-target weights (used by AnimationType.MorphTarget)
+    public List<MorphTargetKeyframe> MorphTargetKeyframes { get; set; }
+
+    // Skinned mesh nodes driven by this animation
+    public List<IBoneMatricesNode> BoneSkinMeshes { get; set; }
+
+    // Root SceneNode of the animation sub-tree
+    public SceneNode? RootNode { get; set; }
+}
+```
+
+---
+
+## Skeletal animation
+
+Skeletal (bone-skinning) animations are driven by `Keyframe` objects that store per-bone translation, rotation, and scale at each point in time. The `KeyFrameUpdater` interpolates between keyframes using linear interpolation for translation/scale and spherical linear interpolation (slerp) for rotation.
+
+The relevant scene node is `BoneSkinMeshNode`, which implements `IBoneMatricesNode` and exposes the `BoneMatrices` array written by the updater each frame.
+
+### AnimationRepeatMode
+
+| Value | Behaviour |
+|---|---|
+| `PlayOnce` | Stops at the last frame |
+| `PlayOnceHold` | Stops and holds the final pose |
+| `Loop` | Wraps continuously |
+
+---
+
+## AnimationGroupUpdater
+
+`AnimationGroupUpdater` is the top-level driver for one or more `IAnimationUpdater` children. All children are updated together each tick, allowing a single call to advance every track in a clip simultaneously.
+
+```csharp
+public class AnimationGroupUpdater : IAnimationUpdater
+{
+    public string Name { get; set; }
+    public IList<IAnimationUpdater> Children { get; }
+    public AnimationRepeatMode RepeatMode { get; set; }   // propagates to all children
+    public float StartTime { get; }   // minimum of all children
+    public float EndTime { get; }     // maximum of all children
+
+    public void Update(float timeStamp, long frequency);
+    public void Reset();
+}
+```
+
+`Update(timeStamp, frequency)` takes raw performance-counter ticks and a ticks-per-second frequency so it integrates directly with `Stopwatch`.
+
+---
+
+## Integrating with a render loop
+
+<Tabs>
+  <Tab title="DispatcherTimer (WPF)">
+    ```csharp
+    private AnimationGroupUpdater? _animationUpdater;
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
+
+    private void SetupAnimation(HelixToolkitScene scene)
+    {
+        if (!scene.HasAnimation) return;
+
+        // Build one updater per animation; group them all together
+        var updaters = AnimationUtils.GetAnimationUpdaters(scene);
+        _animationUpdater = new AnimationGroupUpdater(updaters, "All");
+        _animationUpdater.RepeatMode = AnimationRepeatMode.Loop;
+    }
+
+    private void StartTimer()
+    {
+        var timer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(16) // ~60 fps
+        };
+        timer.Tick += (_, _) =>
+        {
+            _animationUpdater?.Update(
+                _clock.ElapsedTicks,
+                Stopwatch.Frequency);
+        };
+        timer.Start();
+    }
+    ```
+  </Tab>
+  <Tab title="CompositionTarget.Rendering (WPF)">
+    ```csharp
+    private AnimationGroupUpdater? _animationUpdater;
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
+
+    private void StartRendering()
+    {
+        CompositionTarget.Rendering += OnRendering;
+    }
+
+    private void OnRendering(object? sender, EventArgs e)
+    {
+        _animationUpdater?.Update(
+            _clock.ElapsedTicks,
+            Stopwatch.Frequency);
+    }
+    ```
+  </Tab>
+</Tabs>
+
+---
+
+## Loading and playing an animated model
+
+<Steps>
+  <Step title="Add the NuGet package">
+    ```bash
+    dotnet add package HelixToolkit.SharpDX.Assimp
+    ```
+  </Step>
+  <Step title="Load the model with animations enabled">
+    ```csharp
+    using HelixToolkit.SharpDX.Assimp;
+    using HelixToolkit.SharpDX.Animations;
+
+    using var importer = new Importer();
+
+    var config = new ImporterConfiguration
+    {
+        ImportAnimations = true,
+        EnableParallelProcessing = true,
+    };
+
+    HelixToolkitScene? scene = importer.Load("character.fbx", config);
+
+    if (scene is null || !scene.HasAnimation)
+    {
+        return;
+    }
+
+    // Add scene graph to the viewport
+    viewport.Items.Add(scene.Root);
+    ```
+  </Step>
+  <Step title="Build the animation updater">
+    ```csharp
+    // AnimationUtils creates the correct updater type per animation
+    var updaters = AnimationUtils.GetAnimationUpdaters(scene);
+
+    var groupUpdater = new AnimationGroupUpdater(updaters, scene.Animations[0].Name)
+    {
+        RepeatMode = AnimationRepeatMode.Loop,
+    };
+    ```
+  </Step>
+  <Step title="Drive the updater from a timer">
+    ```csharp
+    var clock = Stopwatch.StartNew();
+
+    var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+    timer.Tick += (_, _) =>
+    {
+        groupUpdater.Update(clock.ElapsedTicks, Stopwatch.Frequency);
+    };
+    timer.Start();
+    ```
+  </Step>
+</Steps>
+
+---
+
+## Node animations
+
+Node animations move, rotate, or scale individual scene nodes over time without skinning. They are stored in `Animation.NodeAnimationCollection` as `NodeAnimation` objects.
+
+```csharp
+// Each NodeAnimation targets one SceneNode
+public class NodeAnimation
+{
+    public SceneNode? Node { get; set; }
+    public List<SRT> KeyFrames { get; set; }  // Scale, Rotation, Translation per time
+}
+```
+
+`NodeAnimationUpdater` reads these tracks and applies the interpolated transform to each target node at each `Update()` call — the same interface as `KeyFrameUpdater`.
+
+---
+
+## Morph targets
+
+Morph-target (blend-shape) animations are stored in `Animation.MorphTargetKeyframes`. They drive the blend weights on a `MorphTargetMeshNode` via `MorphTargetKeyFrameUpdater`.
+
+```csharp
+public class MorphTargetKeyframe
+{
+    public float Time { get; set; }
+    public float[] Weights { get; set; }  // one weight per morph target
+}
+```
+
+<Note>
+  Morph-target meshes require that the source file embed the blend-shape deltas. FBX and glTF 2.0 are the most commonly supported formats for morph targets via Assimp.
+</Note>
+
+---
+
+## Selecting a specific animation clip
+
+When a file contains multiple named clips, select by index or name:
+
+```csharp
+var allUpdaters = AnimationUtils.GetAnimationUpdaters(scene);
+
+// Play only the "Run" clip
+var runUpdater = allUpdaters.FirstOrDefault(u => u.Name == "Run");
+
+if (runUpdater is not null)
+{
+    runUpdater.RepeatMode = AnimationRepeatMode.Loop;
+
+    var clock = Stopwatch.StartNew();
+    var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+    timer.Tick += (_, _) =>
+        runUpdater.Update(clock.ElapsedTicks, Stopwatch.Frequency);
+    timer.Start();
+}
+```

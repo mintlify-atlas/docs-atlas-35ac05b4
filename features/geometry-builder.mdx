@@ -1,0 +1,269 @@
+---
+title: "Geometry Builder"
+description: Building 3D meshes programmatically with MeshBuilder.
+---
+
+`MeshBuilder` is the primary API for constructing `MeshGeometry3D` objects from code. It accumulates vertex positions, triangle indices, normals, texture coordinates, and optional tangent-space data. When you are done adding primitives, call `ToMesh()` to produce the final geometry.
+
+## How it works
+
+<Steps>
+  <Step title="Instantiate MeshBuilder">
+    Create a `MeshBuilder`. Normal and texture-coordinate generation are enabled by default. Tangent-space data is opt-in.
+
+    ```csharp
+    // Normals and UVs on (default)
+    var builder = new MeshBuilder();
+
+    // Normals off, UVs on, tangent space on
+    var builder = new MeshBuilder(generateNormals: false, generateTexCoords: true, tangentSpace: true);
+    ```
+  </Step>
+  <Step title="Add primitives">
+    Call any combination of `Add*` methods. Each call appends vertices and indices to the builder's internal collections — nothing is allocated until `ToMesh()` is called.
+
+    ```csharp
+    builder.AddBox(new Vector3(0, 0, 0), 1f, 1f, 1f);
+    builder.AddSphere(new Vector3(2, 0, 0), radius: 0.5f, thetaDiv: 32, phiDiv: 32);
+    builder.AddCylinder(new Vector3(-2, 0, 0), new Vector3(-2, 2, 0), radius: 0.4f, thetaDiv: 24);
+    ```
+  </Step>
+  <Step title="Call ToMesh()">
+    Finalise the geometry. This returns a `MeshGeometry3D` that can be assigned to any mesh node or geometry model.
+
+    ```csharp
+    MeshGeometry3D mesh = builder.ToMesh();
+    ```
+  </Step>
+</Steps>
+
+<Note>
+  Pre-size the internal collections where possible by building and reusing a single `MeshBuilder` for large scenes. Re-creating builders in a tight loop is the most common performance mistake.
+</Note>
+
+---
+
+## Primitive methods
+
+Every method appends to the same builder, so you can freely mix primitives.
+
+### Boxes
+
+```csharp
+// Axis-aligned box from center + dimensions
+builder.AddBox(Vector3 center, float xlength, float ylength, float zlength);
+
+// From a BoundingBox; selectively include faces via BoxFaces flags
+builder.AddBox(BoundingBox boundingBox, BoxFaces faces = BoxFaces.All);
+
+// Oriented box with explicit axes
+builder.AddBox(Vector3 center, Vector3 x, Vector3 y,
+               float xlength, float ylength, float zlength,
+               BoxFaces faces = BoxFaces.All);
+```
+
+### Spheres and ellipsoids
+
+```csharp
+builder.AddSphere(Vector3 center, float radius = 1,
+                  int thetaDiv = 32, int phiDiv = 32);
+
+builder.AddEllipsoid(Vector3 center,
+                     float radiusx, float radiusy, float radiusz,
+                     int thetaDiv = 20, int phiDiv = 10);
+```
+
+### Cylinders, cones, and pipes
+
+```csharp
+builder.AddCylinder(Vector3 p1, Vector3 p2,
+                    float radius = 1, int thetaDiv = 32,
+                    bool cap1 = true, bool cap2 = true);
+
+// Cone from origin along direction with apex distance
+builder.AddCone(Vector3 origin, Vector3 direction,
+                float baseRadius, float topRadius, float height,
+                bool baseCap, bool topCap, int thetaDiv);
+
+// Cone from base centre to explicit apex
+builder.AddCone(Vector3 origin, Vector3 apex,
+                float baseRadius, bool baseCap, int thetaDiv);
+
+// Hollow pipe (inner + outer diameter)
+builder.AddPipe(Vector3 point1, Vector3 point2,
+                float innerDiameter, float outerDiameter, int thetaDiv);
+```
+
+### Arrows
+
+```csharp
+// Shaft is a cylinder; head is a cone; diameter controls the shaft
+builder.AddArrow(Vector3 point1, Vector3 point2,
+                 float diameter, float headLength = 3, int thetaDiv = 18);
+```
+
+### Pyramids and tori
+
+```csharp
+builder.AddPyramid(Vector3 center, float sideLength, float height,
+                   bool closeBase = false);
+
+// Oriented pyramid with explicit forward/up axes
+builder.AddPyramid(Vector3 center, Vector3 forward, Vector3 up,
+                   float sideLength, float height, bool closeBase = false);
+
+// torusDiameter = ring diameter; tubeDiameter = tube cross-section diameter
+builder.AddTorus(float torusDiameter, float tubeDiameter,
+                 int thetaDiv = 36, int phiDiv = 24);
+```
+
+### Tubes
+
+Tubes are swept along an arbitrary path — useful for cables, splines, and lofted sections.
+
+```csharp
+// Constant-diameter tube along a polyline path
+builder.AddTube(IList<Vector3> path, float diameter, int thetaDiv,
+                bool isTubeClosed, bool frontCap = false, bool backCap = false);
+
+// Variable diameter along the path
+builder.AddTube(IList<Vector3> path, IList<float>? values,
+                IList<float>? diameters, int thetaDiv, bool isTubeClosed,
+                bool frontCap = false, bool backCap = false);
+```
+
+### Polygons
+
+```csharp
+// Planar polygon from 2D points with explicit axes
+builder.AddPolygon(IList<Vector2> points, Vector3 axisX, Vector3 axisY, Vector3 origin);
+
+// Planar polygon from 3D coplanar points (normal computed automatically)
+builder.AddPolygon(IList<Vector3> points);
+```
+
+---
+
+## Combining multiple shapes
+
+Because every `Add*` call operates on the same internal buffer, you build complex composite meshes by chaining calls before the final `ToMesh()`:
+
+```csharp
+var builder = new MeshBuilder();
+
+// Base platform
+builder.AddBox(new Vector3(0, -0.1f, 0), 4f, 0.2f, 4f);
+
+// Central pillar
+builder.AddCylinder(new Vector3(0, 0, 0), new Vector3(0, 2, 0),
+                    radius: 0.15f, thetaDiv: 24);
+
+// Sphere on top of the pillar
+builder.AddSphere(new Vector3(0, 2.4f, 0), radius: 0.4f);
+
+// Four corner arrows pointing upward
+foreach (var corner in new[] {
+    new Vector3( 1.5f, 0,  1.5f),
+    new Vector3(-1.5f, 0,  1.5f),
+    new Vector3( 1.5f, 0, -1.5f),
+    new Vector3(-1.5f, 0, -1.5f),
+})
+{
+    builder.AddArrow(corner, corner + new Vector3(0, 1, 0), diameter: 0.06f);
+}
+
+MeshGeometry3D mesh = builder.ToMesh();
+```
+
+All primitives share a single `MeshGeometry3D`; they are rendered in one draw call.
+
+---
+
+## Working with the resulting MeshGeometry3D
+
+`ToMesh()` returns a `MeshGeometry3D` with the following channels populated according to the builder's settings:
+
+| Property             | Populated when                         |
+|----------------------|----------------------------------------|
+| `Positions`          | Always                                 |
+| `TriangleIndices`    | Always                                 |
+| `Normals`            | `generateNormals: true` (default)      |
+| `TextureCoordinates` | `generateTexCoords: true` (default)    |
+| `Tangents`           | `tangentSpace: true`                   |
+| `BiTangents`         | `tangentSpace: true`                   |
+
+Assign it directly to a `MeshGeometryModel3D` (WPF) or `MeshNode` (SharpDX):
+
+<CodeGroup>
+
+```csharp SharpDX (SceneNode)
+var node = new MeshNode
+{
+    Geometry = builder.ToMesh(),
+    Material = new PhongMaterialCore { DiffuseColor = new Color4(0.39f, 0.58f, 0.93f, 1f) },
+};
+groupNode.AddChildNode(node);
+```
+
+```csharp WPF (Viewport3D)
+var model = new MeshGeometryModel3D
+{
+    Geometry = builder.ToMesh(),
+    Material = new PhongMaterial { DiffuseColor = Colors.CornflowerBlue.ToColor4() },
+};
+viewport.Items.Add(model);
+```
+
+</CodeGroup>
+
+---
+
+## Full example: complex scene from primitives
+
+```csharp
+using HelixToolkit.Geometry;
+using HelixToolkit.Maths;
+
+public MeshGeometry3D BuildDemoScene()
+{
+    var mb = new MeshBuilder(generateNormals: true, generateTexCoords: true);
+
+    // Ground plane
+    mb.AddBox(Vector3.Zero, 10f, 0.05f, 10f);
+
+    // Central torus
+    mb.AddTorus(torusDiameter: 2f, tubeDiameter: 0.3f, thetaDiv: 48, phiDiv: 24);
+
+    // Vertical cylinder in the torus centre
+    mb.AddCylinder(new Vector3(0, -1f, 0), new Vector3(0, 1f, 0),
+                   radius: 0.15f, thetaDiv: 20);
+
+    // Cone on top of the cylinder
+    mb.AddCone(new Vector3(0, 1f, 0), new Vector3(0, 1, 0),
+               baseRadius: 0.3f, topRadius: 0f, height: 0.6f,
+               baseCap: true, topCap: false, thetaDiv: 20);
+
+    // Sphere orbiting the torus (4 positions)
+    for (int i = 0; i < 4; i++)
+    {
+        float angle = i * MathUtil.TwoPi / 4f;
+        var pos = new Vector3((float)Math.Cos(angle) * 1.5f, 0.5f,
+                              (float)Math.Sin(angle) * 1.5f);
+        mb.AddSphere(pos, radius: 0.2f, thetaDiv: 16, phiDiv: 16);
+    }
+
+    // Arrow pointing along +X
+    mb.AddArrow(new Vector3(-4f, 0.5f, 0), new Vector3(-2.5f, 0.5f, 0),
+                diameter: 0.08f, headLength: 3, thetaDiv: 16);
+
+    return mb.ToMesh();
+}
+```
+
+<Tip>
+  If you need only positions and indices (e.g. for a physics collision mesh), disable normal and UV generation to reduce allocation overhead:
+
+  ```csharp
+  var mb = new MeshBuilder(generateNormals: false, generateTexCoords: false);
+  ```
+</Tip>

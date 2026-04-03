@@ -1,0 +1,339 @@
+---
+title: "Materials"
+description: "PhongMaterialCore, PBRMaterialCore, pre-built PhongMaterials presets, texture maps, and how to create and assign materials in Helix Toolkit."
+---
+
+A material in Helix Toolkit is a `MaterialCore` subclass that holds shading parameters and texture references. You assign a `MaterialCore` to the `Material` property of any `MaterialGeometryNode` (e.g. `MeshNode`, `LineNode`). In the XAML layer, `PhongMaterial` and `PBRMaterial` are `DependencyObject` wrappers that expose the same properties as bindable dependency properties.
+
+## Material types
+
+<CardGroup cols={2}>
+  <Card title="PhongMaterialCore" icon="cube">
+    Classic Blinn-Phong shading with ambient, diffuse, specular, emissive, and reflective color channels plus optional texture maps.
+  </Card>
+  <Card title="PBRMaterialCore" icon="gem">
+    Physically-based rendering using a metallic/roughness workflow with albedo, emissive, normal, RMA (roughness/metallic/AO), and environment maps.
+  </Card>
+  <Card title="DiffuseMaterialCore" icon="circle">
+    Lambert diffuse only. No specular contribution.
+  </Card>
+  <Card title="ColorMaterialCore" icon="palette">
+    Flat per-vertex color. Ignores all lights.
+  </Card>
+  <Card title="NormalColorMaterialCore" icon="grid">
+    Visualizes surface normals as RGB color. Useful for debugging geometry.
+  </Card>
+  <Card title="LineMaterialCore" icon="minus">
+    For use with `LineNode`. Controls line color, thickness, and smoothing.
+  </Card>
+</CardGroup>
+
+## PhongMaterialCore
+
+`PhongMaterialCore` lives in `HelixToolkit.SharpDX.Model`. The XAML-layer equivalent is `PhongMaterial`.
+
+### Color properties
+
+<ParamField path="DiffuseColor" type="Color4" default="White">
+  The base surface color. Multiplied by the Lambertian diffuse term for each light.
+</ParamField>
+
+<ParamField path="AmbientColor" type="Color4" default="DarkGray">
+  Added to the surface color regardless of light direction. Prevents shadowed areas from going completely black.
+</ParamField>
+
+<ParamField path="SpecularColor" type="Color4" default="Gray">
+  Color of specular (glossy) highlights.
+</ParamField>
+
+<ParamField path="SpecularShininess" type="float" default="1">
+  Phong shininess exponent. Higher values produce tighter, more mirror-like highlights. Typical values range from 1 (very rough) to 128 (polished metal).
+</ParamField>
+
+<ParamField path="EmissiveColor" type="Color4" default="Black">
+  Self-illumination color. Added directly to the output without any light interaction. Use to make a surface glow.
+</ParamField>
+
+<ParamField path="ReflectiveColor" type="Color4" default="Black">
+  Environment reflection tint. Used together with an `EnvironmentMapNode` for cube-map reflections.
+</ParamField>
+
+### Texture maps
+
+All texture properties accept a `TextureModel`, which can be constructed from a file path, a stream, or a raw pixel buffer.
+
+<ParamField path="DiffuseMap" type="TextureModel?">
+  Texture that modulates `DiffuseColor`. The most common map for color detail.
+</ParamField>
+
+<ParamField path="DiffuseAlphaMap" type="TextureModel?">
+  Separate alpha texture. When set, the alpha channel controls transparency.
+</ParamField>
+
+<ParamField path="NormalMap" type="TextureModel?">
+  Tangent-space normal map. Perturbs surface normals per-pixel for fine surface detail without extra geometry.
+</ParamField>
+
+<ParamField path="SpecularColorMap" type="TextureModel?">
+  Per-pixel specular color and intensity.
+</ParamField>
+
+<ParamField path="EmissiveMap" type="TextureModel?">
+  Texture for per-pixel emissive contribution.
+</ParamField>
+
+<ParamField path="DisplacementMap" type="TextureModel?">
+  Tessellation displacement map. Requires `EnableTessellation = true`.
+</ParamField>
+
+### Render flags
+
+Each texture map has a corresponding `bool` flag to enable or disable it without removing the texture reference:
+
+| Flag | Default | Description |
+|---|---|---|
+| `RenderDiffuseMap` | `true` | Apply `DiffuseMap` when rendering. |
+| `RenderDiffuseAlphaMap` | `true` | Apply `DiffuseAlphaMap` for transparency. |
+| `RenderNormalMap` | `true` | Apply `NormalMap` for per-pixel normal perturbation. |
+| `RenderSpecularColorMap` | `true` | Apply `SpecularColorMap` for per-pixel specular. |
+| `RenderEmissiveMap` | `true` | Apply `EmissiveMap` for per-pixel emission. |
+| `RenderDisplacementMap` | `true` | Apply `DisplacementMap` for tessellation displacement. |
+| `RenderShadowMap` | `false` | Receive shadows cast by a `ShadowMapNode`. |
+| `RenderEnvironmentMap` | `false` | Apply cube-map reflections from an `EnvironmentMapNode`. |
+| `EnableAutoTangent` | `false` | Automatically compute tangent vectors when no explicit tangents are provided in the mesh. |
+
+### Creating a PhongMaterialCore
+
+<Tabs>
+  <Tab title="C# (core)">
+    ```csharp
+    using HelixToolkit.SharpDX.Model;
+    using HelixToolkit.Maths;
+
+    var material = new PhongMaterialCore
+    {
+        Name              = "MyMaterial",
+        DiffuseColor      = new Color4(0.8f, 0.2f, 0.2f, 1f),
+        AmbientColor      = new Color4(0.1f, 0.1f, 0.1f, 1f),
+        SpecularColor     = new Color4(0.5f, 0.5f, 0.5f, 1f),
+        SpecularShininess = 32f,
+        EmissiveColor     = Color4.Black,
+    };
+
+    meshNode.Material = material;
+    ```
+  </Tab>
+  <Tab title="XAML">
+    ```xml
+    <hx:MeshGeometryModel3D Geometry="{Binding Geometry}">
+        <hx:MeshGeometryModel3D.Material>
+            <hx:PhongMaterial
+                DiffuseColor="#CC3333"
+                AmbientColor="#1A1A1A"
+                SpecularColor="#808080"
+                SpecularShininess="32" />
+        </hx:MeshGeometryModel3D.Material>
+    </hx:MeshGeometryModel3D>
+    ```
+  </Tab>
+  <Tab title="C# with texture">
+    ```csharp
+    using HelixToolkit.SharpDX.Model;
+    using HelixToolkit.SharpDX;
+    using HelixToolkit.Maths;
+
+    var material = new PhongMaterialCore
+    {
+        DiffuseColor  = Color4.White,
+        DiffuseMap    = TextureModel.Create("Assets/wood_diffuse.png"),
+        NormalMap     = TextureModel.Create("Assets/wood_normal.png"),
+        SpecularColor     = new Color4(0.3f, 0.3f, 0.3f, 1f),
+        SpecularShininess = 16f
+    };
+
+    meshNode.Material = material;
+    ```
+  </Tab>
+</Tabs>
+
+## PBRMaterialCore
+
+`PBRMaterialCore` uses the metallic/roughness physically-based rendering model. The XAML wrapper is `PBRMaterial`.
+
+### Color and factor properties
+
+<ParamField path="AlbedoColor" type="Color4" default="White">
+  Base color (albedo) of the surface. Modulated by `AlbedoMap` when a texture is assigned.
+</ParamField>
+
+<ParamField path="EmissiveColor" type="Color4" default="Black">
+  Emissive color added to the final output. Modulated by `EmissiveMap`.
+</ParamField>
+
+<ParamField path="MetallicFactor" type="float" default="0">
+  Metalness of the surface, 0 (fully dielectric) to 1 (fully metallic). When an RMA map is used, this value scales the blue channel of the map.
+</ParamField>
+
+<ParamField path="RoughnessFactor" type="float" default="0">
+  Perceptual roughness, 0 (mirror) to 1 (completely rough). When an RMA map is used, this value scales the green channel of the map.
+</ParamField>
+
+<ParamField path="AmbientOcclusionFactor" type="float" default="1">
+  Ambient occlusion scale factor. When an RMA map is used, this value scales the red channel of the map.
+</ParamField>
+
+<ParamField path="ReflectanceFactor" type="float" default="0">
+  Specular reflectance at normal incidence for dielectric surfaces (Fresnel F0 scale).
+</ParamField>
+
+<ParamField path="ClearCoatStrength" type="float" default="0">
+  Strength of a clear-coat layer applied on top of the base material. 0 disables clear coat.
+</ParamField>
+
+<ParamField path="ClearCoatRoughness" type="float" default="0">
+  Roughness of the clear-coat layer.
+</ParamField>
+
+### Texture maps
+
+<ParamField path="AlbedoMap" type="TextureModel?">
+  Base color texture. Multiplied by `AlbedoColor`.
+</ParamField>
+
+<ParamField path="EmissiveMap" type="TextureModel?">
+  Emissive texture. Multiplied by `EmissiveColor`.
+</ParamField>
+
+<ParamField path="NormalMap" type="TextureModel?">
+  Tangent-space normal map.
+</ParamField>
+
+<ParamField path="RoughnessMetallicMap" type="TextureModel?">
+  Combined roughness/metallic texture following the glTF2 convention: R = ambient occlusion, G = roughness, B = metallic. Use together with `AmbientOcculsionMap` (set both to the same texture for an RMA map). Controlled by `RenderRoughnessMetallicMap`.
+</ParamField>
+
+<ParamField path="AmbientOcculsionMap" type="TextureModel?">
+  Separate ambient occlusion texture. Can be assigned the same texture as `RoughnessMetallicMap` when a combined RMA map is used. Controlled by `RenderAmbientOcclusionMap`.
+</ParamField>
+
+### Creating a PBRMaterialCore
+
+<Tabs>
+  <Tab title="C# (core)">
+    ```csharp
+    using HelixToolkit.SharpDX.Model;
+    using HelixToolkit.Maths;
+
+    var material = new PBRMaterialCore
+    {
+        AlbedoColor     = new Color4(0.9f, 0.9f, 0.9f, 1f),
+        MetallicFactor  = 0.8f,
+        RoughnessFactor = 0.3f,
+        EmissiveColor   = Color4.Black,
+        RenderShadowMap = true
+    };
+
+    meshNode.Material = material;
+    ```
+  </Tab>
+  <Tab title="XAML">
+    ```xml
+    <hx:MeshGeometryModel3D Geometry="{Binding Geometry}">
+        <hx:MeshGeometryModel3D.Material>
+            <hx:PBRMaterial
+                AlbedoColor="#E5E5E5"
+                MetallicFactor="0.8"
+                RoughnessFactor="0.3" />
+        </hx:MeshGeometryModel3D.Material>
+    </hx:MeshGeometryModel3D>
+    ```
+  </Tab>
+  <Tab title="C# with textures">
+    ```csharp
+    using HelixToolkit.SharpDX.Model;
+    using HelixToolkit.SharpDX;
+    using HelixToolkit.Maths;
+
+    var material = new PBRMaterialCore
+    {
+        AlbedoColor              = Color4.White,
+        AlbedoMap                = TextureModel.Create("Assets/metal_albedo.png"),
+        NormalMap                = TextureModel.Create("Assets/metal_normal.png"),
+        // RMA map: R=AO, G=roughness, B=metallic (glTF2 convention)
+        RoughnessMetallicMap   = TextureModel.Create("Assets/metal_rma.png"),
+        AmbientOcculsionMap    = TextureModel.Create("Assets/metal_rma.png"), // same texture
+        MetallicFactor           = 1f,
+        RoughnessFactor          = 1f,
+        AmbientOcclusionFactor   = 1f,
+        RenderIrradianceMap      = true,
+        RenderEnvironmentMap     = true
+    };
+
+    meshNode.Material = material;
+    ```
+  </Tab>
+</Tabs>
+
+## Pre-built PhongMaterials presets
+
+The static `PhongMaterials` class (in `HelixToolkit.Wpf.SharpDX`, `HelixToolkit.WinUI.SharpDX`, and `HelixToolkit.Avalonia.SharpDX`) provides a collection of ready-made `PhongMaterial` instances. Each one sets `AmbientColor`, `DiffuseColor`, `SpecularColor`, `EmissiveColor`, and `SpecularShininess` to sensible defaults.
+
+Available presets include: `Red`, `Blue`, `Green`, `Orange`, `Yellow`, `BlanchedAlmond`, `Bisque`, and many more based on standard HTML/CSS color names. The full list is accessible via `PhongMaterials.Materials` (a `PhongMaterialCollection`).
+
+```csharp
+using HelixToolkit.Wpf.SharpDX;
+
+// Use a preset directly
+meshNode.Material = PhongMaterials.Blue.Core; // Core returns PhongMaterialCore
+
+// Or bind in XAML view model
+BoxMaterial = PhongMaterials.Red;   // PhongMaterial (DependencyObject)
+
+// Look up by name
+var mat = PhongMaterials.GetMaterial("Orange");
+```
+
+```xml
+<!-- Bind a preset from the view model -->
+<hx:MeshGeometryModel3D
+    Geometry="{Binding BoxGeometry}"
+    Material="{Binding BoxMaterial}" />
+```
+
+<Note>
+  Each call to a preset property (e.g. `PhongMaterials.Blue`) creates a **new** `PhongMaterial` instance. Cache the result if you assign the same preset to many nodes to avoid redundant allocations.
+</Note>
+
+## Assigning materials at runtime
+
+`MaterialGeometryNode.Material` accepts any `MaterialCore` subclass and can be changed at any time while the node is attached. Helix Toolkit re-registers the material variable automatically:
+
+```csharp
+// Switch between Phong and PBR at runtime
+meshNode.Material = usePhong
+    ? new PhongMaterialCore { DiffuseColor = Color.Coral }
+    : new PBRMaterialCore   { AlbedoColor = new Color4(1f, 0.35f, 0.2f, 1f) };
+```
+
+## Transparency
+
+Set `IsTransparent = true` on `MeshNode` (or `MaterialGeometryNode`) to render the mesh in the transparent pass. Transparent meshes are rendered after all opaque meshes and sorted by their position in the scene graph.
+
+```csharp
+var glassMaterial = new PhongMaterialCore
+{
+    DiffuseColor = new Color4(0.8f, 0.9f, 1f, 0.4f) // alpha < 1
+};
+
+var glassMesh = new MeshNode
+{
+    Geometry      = sphereGeometry,
+    Material      = glassMaterial,
+    IsTransparent = true,
+    CullMode      = SharpDX.Direct3D11.CullMode.None // show both sides
+};
+```
+
+<Warning>
+  Order-independent transparency (OIT) requires a GPU that supports DirectX 11 Feature Level 11.0. On Feature Level 10 hardware, transparent objects are rendered in scene-graph order only, which can produce visual artifacts when transparent surfaces overlap.
+</Warning>
